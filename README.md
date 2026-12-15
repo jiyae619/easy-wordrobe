@@ -1,6 +1,6 @@
 # Stylemax — AI Fashion Companion
 
-> Turn closet chaos into curated confidence. Stylemax is a mobile-first AI app that photographs your clothes, understands your mood and the weather, and suggests outfits from your actual wardrobe — powered by a three-agent Google Gemini pipeline.
+> Turn closet chaos into curated confidence. Stylemax is a mobile-first AI app that photographs your clothes, understands your mood and the weather, and suggests outfits from your actual wardrobe — powered by three Google Gemini agents.
 
 **Live Demo:** https://easy-wardrobe-f10c6.web.app
 **AI Agent Deep Dive:** [AGENTS.md](AGENTS.md)  
@@ -10,29 +10,30 @@
 
 ## The Problem
 
-Most people wear only ~20% of their wardrobe regularly. Every morning, 65% of working professionals spend 10–15 minutes staring at a closet asking "what should I wear?" — a decision made harder by changing weather, shifting moods, and no memory of what they wore last week.
+People own far more clothes than they wear, and still stand at the closet each morning asking "what should I wear?" The choice is harder with changing weather, a different mood each day, and no memory of what they wore last week.
+
+**Working hypothesis (not yet measured):** if getting dressed takes one swipe instead of a closet search, people will wear a larger share of what they own. Stylemax does not yet have user data to confirm this. The metric to test it with is the share of the wardrobe worn in 30 days.
 
 ---
 
 ## How It Works
 
-Stylemax uses **three specialized AI agents**, all powered by Google Gemini 3.5 Flash-Lite via the `aiProxy` Cloud Function:
+Stylemax uses **three specialized AI agents**, all powered by Google Gemini 3.5 Flash-Lite via the `aiProxy` Cloud Function. They are not a fixed pipeline: Intake and Behavioral run on their own, and the Stylist uses wear history computed in code.
 
 ```
-User uploads photo
+ IntakeAgent      ← On each photo: category, subcategory (incl. material), color, season, mood tags
        │
        ▼
- IntakeAgent        ← Vision AI analyzes the photo: category, color, pattern, season, mood tags
+ Firestore + Storage ← Item saved to the user's cloud wardrobe
        │
        ▼
- Firestore + Storage ← Item saved to user's cloud wardrobe
+ StylistAgent     ← Wardrobe + weather + chosen mood + wear priorities → 3 looks to swipe
        │
-       ▼
- StylistAgent       ← Takes wardrobe + live weather + chosen mood → generates 3 outfit combos
-       │
-       ▼
- BehavioralAgent    ← Analyzes 21-day wear history → personalized style nudges + analytics
+       ▼  "Wear it" logs the outfit
+ BehavioralAgent  ← 21-day wear history → Style Log nudges (analytics are computed in code)
 ```
+
+Mood and weather fit are scored in code against rule tables ([docs/STYLE_RULES.md](docs/STYLE_RULES.md)), so pieces that clash with the mood or the weather never reach the model. A small fourth call writes the one-line weather greeting on Today.
 
 See [AGENTS.md](AGENTS.md) for a detailed breakdown of each agent's inputs, outputs, and design decisions.
 
@@ -40,17 +41,19 @@ See [AGENTS.md](AGENTS.md) for a detailed breakdown of each agent's inputs, outp
 
 ## Features
 
-- **Smart wardrobe intake** — Photograph any clothing item; AI auto-tags category, color, pattern, season, and mood compatibility. No manual entry.
-- **Outfit suggestions** — Pick a mood (Minimal Chic, Streetwear, Professional, etc.), get three weather-aware outfit combinations with AI reasoning.
-- **Wear tracking** — Log which outfits you actually wear. Increments wear counts, tracks last-worn dates.
-- **Behavioral insights** — Visualize color distribution, wear frequency, and weekly patterns. AI surfaces nudges like "your mint cardigan hasn't been worn in 3 weeks — try it with those gray jeans."
+- **Starter closet** — New users swipe through common staples and keep the ones they own, so the app is useful before any photos are taken.
+- **Scan** — Photograph clothes and shoes, several pieces per photo or several photos at once. AI fills in category, color, season and mood tags for one review before adding.
+- **Today** — Pick a mood (Professional, Casual or Special day) and swipe through three looks built for today's weather: right to wear, left to skip, up to tweak. **Tweak** shows one hanger rail per slot; lock pieces and **Spin** for the rest.
+- **Closet** — Every category on its own rail. Tag a piece "Wear more" and the stylist will work it in.
+- **Style Log** — A wear calendar with a logging streak, most and least worn pieces, and AI nudges about what has been sitting unworn. Forgotten days can be logged afterwards.
 - **Firebase Auth** — Email/password and Google sign-in. All data is user-scoped and isolated.
+- **Weather** — US National Weather Service, from your location or a chosen US city. Outside the US, looks are built without weather.
 
 ---
 
 ## Who It's For
 
-**Busy Professional (22–35)** — Juggles work and social life, wants to look put-together in under 30 seconds each morning. Owns 100+ items but defaults to the same 10.
+**Busy Professional (22–35)** — Juggles work and social life, wants to look put-together in under 30 seconds each morning, and keeps defaulting to the same few pieces. This persona is an assumption that has not yet been checked with user interviews.
 
 ---
 
@@ -64,7 +67,7 @@ See [AGENTS.md](AGENTS.md) for a detailed breakdown of each agent's inputs, outp
 | Auth | Firebase Authentication (Email + Google OAuth) |
 | Database | Cloud Firestore |
 | Storage | Firebase Cloud Storage |
-| Weather | National Weather Service API (free, no key required) |
+| Weather | National Weather Service API (free, no key required, US only) |
 | Deployment | Firebase Hosting |
 
 ---
@@ -85,13 +88,17 @@ After the AWS account was suspended (Oct 2026), the app moved to **Firebase Host
 
 ```
 src/
-├── services/agents/    # AI agents: IntakeAgent, StylistAgent, BehavioralAgent
-├── services/           # bedrockClient, firebaseConfig, firestoreService, storageService, weatherService
+├── services/agents/    # IntakeAgent, StylistAgent, BehavioralAgent, WeatherAgent; moodFit, weatherFit scoring
+├── services/vision/    # Model providers (Gemini; legacy Nova adapter) and providerRegistry
+├── services/           # aiProxyClient, firebaseConfig, firestoreService, storageService, weatherService
+├── data/               # Mood and weather rule tables, moods, color palette, starter catalog
 ├── context/            # AuthContext, WardrobeContext (global state)
-├── pages/              # Home, Wardrobe, Suggest, Insights, Login
-├── components/         # upload/, wardrobe/, suggestions/, insights/, mood/
-├── hooks/              # useLocation
+├── pages/              # Today, Wardrobe (Closet), Insights (Style Log), Login
+├── components/         # today/, closet/, upload/, insights/, onboarding/, mood/, …
+├── hooks/              # useStylistLooks, useTodayWeather, useMood, useLocation, …
 └── types/              # TypeScript interfaces (ClothingItem, OutfitSuggestion, UserInsight, WearRecord)
+functions/              # aiProxy Cloud Function (holds the Gemini key)
+scripts/eval/           # Intake model eval harness and reports
 ```
 
 ---
@@ -108,7 +115,7 @@ src/
 
 ```bash
 git clone https://github.com/jiyae619/easy-wordrobe.git
-cd wardrobe-ai
+cd easy-wordrobe
 npm install
 ```
 
@@ -142,6 +149,9 @@ npm run dev        # http://localhost:5173
 npm run build      # production build
 npm run preview    # preview production build
 npm run lint       # ESLint
+npx vitest run     # unit tests
+npm run test:agents        # agent quality tests
+npm run docs:style-rules   # regenerate docs/STYLE_RULES.md
 ```
 
 ### Deploy (Firebase Hosting)
@@ -179,7 +189,7 @@ To ship afterwards: merge into `master`, then `git checkout production && git me
 
 ## Want to explore without your own wardrobe?
 
-Click **"Populate Demo Data"** on the Home page after signing in. It loads a sample wardrobe of 10 clothing items so you can immediately try outfit suggestions, insights, and the full AI pipeline.
+Sign up and the starter picker opens: swipe through common staples and keep the ones you own (pick every color you have). Each kept card becomes a real wardrobe item with a catalog photo, so Today can style looks right away. Replace them with your own photos later.
 
 ---
 
@@ -189,6 +199,9 @@ Click **"Populate Demo Data"** on the Home page after signing in. It loads a sam
 |----------|--------------|
 | [AGENTS.md](AGENTS.md) | How the three AI agents work, their prompts, inputs/outputs, and trade-offs |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Full system architecture: data flows, Firestore schema, component hierarchy, TypeScript types |
+| [docs/STYLE_RULES.md](docs/STYLE_RULES.md) | Every mood and weather rule, generated from the code |
+| [DESIGN_CONCEPTS.md](DESIGN_CONCEPTS.md) | The three UI directions explored and the one chosen |
+| [scripts/eval/](scripts/eval/) | Intake model eval: harness and reports |
 | [SECURITY.md](SECURITY.md) | API key management and rotation policy |
 
 ---

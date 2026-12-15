@@ -67,13 +67,13 @@ Weather API: National Weather Service (free, no key required)
 │  ┌──────────────────────────────────────────────────────────┐ │
 │  │              MAIN PAGES (React Router)                   │ │
 │  │                                                          │ │
-│  │  /login    /       /wardrobe    /suggest    /insights   │ │
-│  │  ┌─────┐  ┌────┐  ┌─────────┐  ┌────────┐  ┌────────┐  │ │
-│  │  │Login│  │Home│  │Wardrobe │  │Suggest │  │Insights│  │ │
-│  │  │Page │  │Page│  │  Grid   │  │Mood+AI │  │Analytics│ │ │
-│  │  └─────┘  └────┘  └─────────┘  └────────┘  └────────┘  │ │
-│  │              │          │           │           │        │ │
-│  │              └──────────┴───────────┴───────────┘        │ │
+│  │  /login       /            /wardrobe     /insights      │ │
+│  │  ┌─────┐  ┌──────────┐  ┌──────────┐  ┌───────────┐    │ │
+│  │  │Login│  │  Today   │  │  Closet  │  │ Style Log │    │ │
+│  │  │Page │  │Mood+AI   │  │  Rails   │  │ Analytics │    │ │
+│  │  └─────┘  └──────────┘  └──────────┘  └───────────┘    │ │
+│  │                │             │              │           │ │
+│  │                └─────────────┴──────────────┘           │ │
 │  │                           │                              │ │
 │  │              ┌────────────────────────────┐              │ │
 │  │              │  CameraScannerOverlay      │              │ │
@@ -375,11 +375,11 @@ User opens Today (/)
 │  • Load wardrobe from context            │
 └──────────────────────────────────────────┘
       │
-      │ User selects a mood (e.g., "Minimal Chic")
+      │ User selects a mood (e.g., "Professional")
       ▼
 ┌──────────────────────────────────────────┐
-│  setMood(selectedMood)                   │
-│  • Store in WardrobeContext              │
+│  setMood(selectedMood)  (useMood)        │
+│  • Store in sessionStorage               │
 └──────────────────────────────────────────┘
       │
       │ Parallel: Fetch weather
@@ -768,10 +768,10 @@ Indexes:
 | Component | State Source | External API | Responsibility |
 |-----------|-------------|--------------|----------------|
 | **Login** | AuthContext | Firebase Auth | Email/password/Google auth UI |
-| **Home** | WardrobeContext + local | NWS API, Gemini | Weather display, quick suggestion |
-| **Wardrobe** | WardrobeContext | None | Item browsing, filtering, detail view |
-| **Suggest** | WardrobeContext | NWS, Gemini | Outfit suggestions by mood |
-| **Insights** | WardrobeContext | Gemini | Analytics & behavioral nudges |
+| **Today** (`/`) | WardrobeContext, useMood, useTodayWeather | NWS, Gemini | Weather, mood, 3 swipeable looks, Tweak (lock + Spin) |
+| **Wardrobe** = Closet (`/wardrobe`) | WardrobeContext | None | Category rails, item detail, "Wear more", "Style it" |
+| **Insights** = Style Log (`/insights`) | WardrobeContext | Gemini | Wear calendar, streak, analytics & behavioral nudges |
+| **StarterPickerOverlay** | WardrobeContext | None | New-user starter closet from catalog cards |
 | **CameraScannerOverlay** | Local state | Gemini (via IntakeAgent) | Image capture & AI analysis |
 
 ---

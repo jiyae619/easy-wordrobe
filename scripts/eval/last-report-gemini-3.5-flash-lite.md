@@ -1,5 +1,7 @@
 # Intake-model A/B eval
 
+> **Read the Nova column as "not run".** The AWS account had been suspended when this ran, so every Nova call failed (`ERR`, 0%). These are not Nova's accuracy scores. For a real Nova vs Gemini comparison, see [`last-report.md`](last-report.md). AGENTS.md compares all three models on the 190 photos both reports share.
+
 - Fixtures: `scripts/gen/out/flux2-iris`
 - Nova model: `us.amazon.nova-2-lite-v1:0` (region `us-east-2`)
 - Gemini model: `gemini-3.5-flash-lite`
