@@ -7,7 +7,12 @@
  *   EVAL_JUDGE=1                               + LLM judge on every look (one extra call per batch)
  *   EVAL_HUMAN=path/to/stylist-ratings.json    + people's thumbs from the review page, and judge agreement
  *   EVAL_CASES=office/professional             only cases whose id contains this text
- *   EVAL_GEMINI_MODEL=gemini-3.5-flash-lite    model for the stylist and the judge
+ *   EVAL_PAIRWISE=1                            + head-to-head AI vs rules, judged by Claude (needs ANTHROPIC_API_KEY)
+ *   EVAL_PAIR_LIMIT=30                         most pairs sent to the judge (fixed sample, stable across runs)
+ *   EVAL_JUDGE_MODEL=claude-haiku-5-5          cheap judge for every pair
+ *   EVAL_JUDGE_STRONG_MODEL=claude-sonnet-5-5  judge for pairs the cheap one is unsure of
+ *   EVAL_HUMAN_PAIRS=a.json,b.json             people's picks from out/pairs.html, for judge agreement
+ *   EVAL_GEMINI_MODEL=gemini-3.5-flash-lite    model for the stylist and the 1-5 judge
  *   EVAL_DATE=2026-04-15                       "today" for season logic (default fixed, so runs compare)
  *   EVAL_CONCURRENCY=3                         parallel model calls
  *
@@ -80,7 +85,7 @@ describe('stylist eval', () => {
         const { STYLIST_EVAL_CASES, EVAL_SET_VERSION } = await import('../../../src/eval/stylist/cases');
         const { gradeBatch } = await import('../../../src/eval/stylist/graders');
         const { buildJudgePrompt, parseJudge, lookKey, JUDGE_VERSION } = await import('../../../src/eval/stylist/judge');
-        const { renderReport, renderReviewHtml } = await import('../../../src/eval/stylist/report');
+        const { renderReport, renderReviewHtml, renderPairsHtml } = await import('../../../src/eval/stylist/report');
         const { StylistAgent, buildCodeLooks } = await import('../../../src/services/agents/StylistAgent');
         const { getAgentMetrics } = await import('../../../src/services/agents/agentTelemetry');
         const { extractJsonFromText } = await import('../../../src/services/bedrockClient');
@@ -152,7 +157,44 @@ describe('stylist eval', () => {
             }
         }
 
+        type PairwiseRun = import('../../../src/eval/stylist/report').PairwiseRun;
+        let pairwise: PairwiseRun | undefined;
+        const aiRun = runs.find((r) => r.source === 'ai');
+        if (aiRun && process.env.EVAL_PAIRWISE === '1') {
+            const { buildPairs, samplePairs, summarizePairs } = await import('../../../src/eval/stylist/pairwise');
+            const { judgePairs } = await import('./pairJudge');
+            const cheapModel = process.env.EVAL_JUDGE_MODEL || 'claude-haiku-5-5';
+            const strongModel = process.env.EVAL_JUDGE_STRONG_MODEL || 'claude-sonnet-5-5';
+            const all = buildPairs(aiRun.batches, runs[0].batches);
+            const sample = samplePairs(all, Math.max(1, Number(process.env.EVAL_PAIR_LIMIT) || 30));
+            process.stdout.write(`[stylist eval] Head to head: ${all.length} pairs, ${all.filter((p) => p.codeWinner).length} settled by code, ${sample.length} to the judge (${cheapModel} → ${strongModel})\n`);
+            const { verdicts, usage } = await judgePairs(sample, new Map(cases.map((c) => [c.id, c])), {
+                cheapModel, strongModel, outDir: path.resolve('scripts/eval/stylist/out'),
+                log: (line) => process.stdout.write(`[stylist eval]   ${line}\n`),
+            });
+            const pairs = all.map((p) => ({
+                ...p,
+                ...(p.codeWinner
+                    ? { winner: p.codeWinner, reason: null, decidedBy: 'code' as const, consistent: null }
+                    : verdicts.get(p.key) ?? { winner: 'tie' as const, reason: null, decidedBy: 'not judged' as const, consistent: null }),
+            }));
+            // List prices per million tokens (input, output); unknown models get no estimate.
+            const PRICES: Record<string, [number, number]> = { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] };
+            const priced = Object.entries(usage.byModel).every(([m]) => PRICES[m]);
+            const estimatedUsd = priced
+                ? Object.entries(usage.byModel).reduce((sum, [m, u]) => sum + (u.inputTokens * PRICES[m][0] + u.outputTokens * PRICES[m][1]) / 1e6, 0)
+                : null;
+            pairwise = { cheapModel, strongModel, pairs, summary: summarizePairs(pairs), usage: { calls: usage.calls, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, estimatedUsd } };
+        } else if (process.env.EVAL_PAIRWISE === '1') {
+            process.stdout.write('[stylist eval] Head to head skipped: it needs the AI run (GEMINI_API_KEY).\n');
+        }
+
         const human = process.env.EVAL_HUMAN ? JSON.parse(await fs.readFile(path.resolve(process.env.EVAL_HUMAN), 'utf8')) : [];
+        const humanPairs = [];
+        for (const file of (process.env.EVAL_HUMAN_PAIRS ?? '').split(',').filter(Boolean)) {
+            humanPairs.push(...JSON.parse(await fs.readFile(path.resolve(file), 'utf8')));
+        }
+        const { PAIRWISE_VERSION } = await import('../../../src/eval/stylist/pairwise');
 
         let commit = 'unknown';
         try { commit = execSync('git rev-parse --short HEAD').toString().trim(); } catch { /* not a repo */ }
@@ -161,6 +203,7 @@ describe('stylist eval', () => {
             'Eval set': `\`${EVAL_SET_VERSION}\` (${cases.length} cases${filter ? `, filter "${filter}"` : ''})`,
             Model: KEY ? `\`${MODEL}\`` : 'not run (no GEMINI_API_KEY)',
             Judge: KEY && process.env.EVAL_JUDGE === '1' ? `\`${JUDGE_VERSION}\` on \`${MODEL}\`` : 'off',
+            'Head to head': pairwise ? `\`${PAIRWISE_VERSION}\`, ${pairwise.cheapModel} → ${pairwise.strongModel}` : 'off',
             'Human ratings': human.length > 0 ? `${human.length} looks` : 'none',
             'Season date': evalDate,
             'Git commit': `\`${commit}\` · StylistAgent.ts sha256 \`${createHash('sha256').update(stylistSrc).digest('hex').slice(0, 12)}\``,
@@ -170,15 +213,16 @@ describe('stylist eval', () => {
         silence.mockRestore();
         silenceErr.mockRestore();
 
-        const run = { meta, runs };
+        const run = { meta, runs, pairwise };
         const dir = path.resolve('scripts/eval/stylist');
         const outDir = path.join(dir, 'out');
         await fs.mkdir(outDir, { recursive: true });
         await fs.writeFile(path.join(outDir, 'results.json'), JSON.stringify(run, null, 2));
         await fs.writeFile(path.join(outDir, 'review.html'), renderReviewHtml(run, path.relative(outDir, path.resolve('public')).split(path.sep).join('/')));
+        if (pairwise) await fs.writeFile(path.join(outDir, 'pairs.html'), renderPairsHtml(pairwise, path.relative(outDir, path.resolve('public')).split(path.sep).join('/')));
         const reportName = process.env.EVAL_OUTPUT || (KEY ? `last-report-${MODEL}.md` : 'last-report-rules.md');
-        if (!filter) await fs.writeFile(path.join(dir, reportName), renderReport(run, human));
-        else await fs.writeFile(path.join(outDir, 'filtered-report.md'), renderReport(run, human));
+        if (!filter) await fs.writeFile(path.join(dir, reportName), renderReport(run, human, humanPairs));
+        else await fs.writeFile(path.join(outDir, 'filtered-report.md'), renderReport(run, human, humanPairs));
         process.stdout.write(`[stylist eval] Report: scripts/eval/stylist/${filter ? 'out/filtered-report.md' : reportName}\n[stylist eval] Rate looks: scripts/eval/stylist/out/review.html\n`);
     });
 });

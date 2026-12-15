@@ -3,10 +3,11 @@
 - Eval set: `stylist-v2` (102 cases)
 - Model: not run (no GEMINI_API_KEY)
 - Judge: off
+- Head to head: off
 - Human ratings: none
 - Season date: 2026-04-15
-- Git commit: `a58e46f` · StylistAgent.ts sha256 `e6fc2ec3c640`
-- Run at: 2026-12-15T15:05:41Z
+- Git commit: `4bc92f6` · StylistAgent.ts sha256 `e6fc2ec3c640`
+- Run at: 2026-12-15T22:50:22Z
 
 ## Scorecard
 

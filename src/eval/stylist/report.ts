@@ -7,6 +7,7 @@ import { itemName } from '../../utils/itemName';
 import { STYLIST_EVAL_CASES, type StylistEvalCase } from './cases';
 import { summarize, type BatchGrade, type EvalSummary, type LookSource } from './graders';
 import { agreement, lookKey, type HumanRating, type JudgeScore } from './judge';
+import { humanMajority, pairAgreement, type HumanPairRating, type Pair, type PairSummary, type PairVerdict } from './pairwise';
 
 export interface SourceRun {
     source: LookSource;
@@ -15,9 +16,47 @@ export interface SourceRun {
     judge?: Record<string, JudgeScore>;
 }
 
+export interface PairwiseRun {
+    cheapModel: string;
+    strongModel: string;
+    /** Every AI-vs-rules pair, with how it was decided. */
+    pairs: Array<Pair & PairVerdict>;
+    summary: PairSummary;
+    usage: { calls: number; inputTokens: number; outputTokens: number; estimatedUsd: number | null };
+}
+
 export interface EvalRun {
     meta: Record<string, string>;
     runs: SourceRun[];
+    pairwise?: PairwiseRun;
+}
+
+function renderPairwise(pw: PairwiseRun, humanPairs: HumanPairRating[]): string[] {
+    const s = pw.summary;
+    const out = ['## Head to head: AI vs rules', '',
+        `Each AI look against the rules look at the same stack position, judged blind in both orders (cheap judge \`${pw.cheapModel}\`, unsure pairs to \`${pw.strongModel}\`). Code settles pairs first: same look = tie, one look fails a code check = the other wins.`, ''];
+    out.push(table(['Result', 'Pairs', 'Share'], [
+        ['AI better', String(s.aiWins), pct(s.decided ? s.aiWins / s.decided : null)],
+        ['Rules better', String(s.rulesWins), pct(s.decided ? s.rulesWins / s.decided : null)],
+        ['Tie', String(s.ties), pct(s.decided ? s.ties / s.decided : null)],
+        ['**AI score** (tie = half)', '', pct(s.aiScore)],
+    ]));
+    out.push('');
+    out.push(table(['Decided by', 'Pairs'], (Object.entries(s.byDecider) as Array<[string, number]>).filter(([, n]) => n > 0).map(([k, n]) => [k, String(n)])));
+    out.push('');
+    out.push(`- Order flips (cheap judge changed its pick when the order changed): ${s.orderFlips}. Escalated to the strong judge: ${s.escalated}.`);
+    const reasons = Object.entries(s.reasons).sort((a, b) => b[1] - a[1]).map(([r, n]) => `${r} (${n})`).join(', ');
+    out.push(`- Why the loser lost (model-judged pairs): ${reasons || '—'}.`);
+    out.push(`- Judge calls: ${pw.usage.calls}, ${pw.usage.inputTokens.toLocaleString('en-US')} input / ${pw.usage.outputTokens.toLocaleString('en-US')} output tokens${pw.usage.estimatedUsd !== null ? `, about $${pw.usage.estimatedUsd.toFixed(2)}` : ''}.`);
+    if (humanPairs.length > 0) {
+        const judged = new Map(pw.pairs.filter((p) => p.decidedBy !== 'code' && p.decidedBy !== 'not judged').map((p) => [p.key, p.winner]));
+        const a = pairAgreement(humanMajority(humanPairs), judged);
+        out.push(a
+            ? `- Judge vs people: agree on ${pct(a.agreement)} of ${a.compared} pairs, kappa ${a.kappa.toFixed(2)} (0.6+ is usable).`
+            : '- Judge vs people: no pair rated by both yet.');
+    }
+    out.push('');
+    return out;
 }
 
 const pct = (x: number | null) => (x === null ? '—' : `${(x * 100).toFixed(1)}%`);
@@ -61,7 +100,7 @@ const caseById = new Map(STYLIST_EVAL_CASES.map((c) => [c.id, c]));
 const itemsOf = (c: StylistEvalCase, ids: string[]): ClothingItem[] =>
     ids.map((id) => c.wardrobe.items.find((i) => i.id === id)).filter((i): i is ClothingItem => Boolean(i));
 
-export function renderReport(run: EvalRun, human: HumanRating[] = []): string {
+export function renderReport(run: EvalRun, human: HumanRating[] = [], humanPairs: HumanPairRating[] = []): string {
     const out: string[] = ['# Stylist eval', ''];
     for (const [k, v] of Object.entries(run.meta)) out.push(`- ${k}: ${v}`);
     out.push('');
@@ -107,6 +146,8 @@ export function renderReport(run: EvalRun, human: HumanRating[] = []): string {
         })));
         out.push('');
     }
+
+    if (run.pairwise) out.push(...renderPairwise(run.pairwise, humanPairs));
 
     if (human.length > 0) {
         out.push('## Human ratings', '');
@@ -242,6 +283,73 @@ CARDS.forEach((c,n)=>{
 });
 document.getElementById('dl').onclick=()=>{const blob=new Blob([JSON.stringify(Object.values(ratings),null,2)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='stylist-ratings.json';a.click();};
+progress();
+</script></body></html>`;
+}
+
+// ------------------------------------------------------------------
+// Head-to-head review page (people pick between two looks)
+// ------------------------------------------------------------------
+
+/**
+ * The pairs the judge saw, for people: two looks side by side, sides shuffled per pair, no labels
+ * and no captions, three buttons (left / right / about the same). "Download picks" saves JSON for
+ * EVAL_HUMAN_PAIRS; each pick is stored by pair key with the winning source.
+ */
+export function renderPairsHtml(pw: PairwiseRun, imageBase: string): string {
+    const rows = pw.pairs.filter((p) => p.decidedBy !== 'code' && p.decidedBy !== 'not judged').flatMap((p, n) => {
+        const c = caseById.get(p.caseId);
+        if (!c) return [];
+        const look = (ids: string[]) => itemsOf(c, ids).map((item) => ({ name: itemName(item), image: imageBase + item.imageUrl }));
+        const aiLeft = (n * 7 + p.key.charCodeAt(0)) % 2 === 0;
+        return [{ key: p.key, context: `${c.mood.name} · ${c.weather.label}`, left: look(aiLeft ? p.ai : p.rules), right: look(aiLeft ? p.rules : p.ai), leftIs: aiLeft ? 'ai' : 'rules' }];
+    });
+    const data = JSON.stringify(shuffle(rows)).replace(/</g, '\\u003c');
+    return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stylist eval: pick the better look</title>
+<style>
+body{font:15px/1.4 system-ui,sans-serif;margin:0;background:#f4f5f0;color:#1d231b}
+header{position:sticky;top:0;background:#1d231b;color:#f4f5f0;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;z-index:1}
+header button,header input{font:inherit;border:0;border-radius:99px;padding:6px 14px}
+header button{background:#d8f36b;cursor:pointer}
+main{max-width:980px;margin:0 auto;padding:16px;display:grid;gap:14px}
+.card{background:#fff;border:2px solid #1d231b;border-radius:18px;padding:14px}
+.ctx{font-size:12px;text-transform:uppercase;letter-spacing:.04em;opacity:.6}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.side{border:1.5px solid #d6d9cf;border-radius:14px;padding:8px}
+.pieces{display:flex;gap:6px;flex-wrap:wrap}
+.piece{width:88px;text-align:center;font-size:11px}
+.piece img{width:88px;height:100px;object-fit:contain;background:#f4f5f0;border-radius:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{font:inherit;border:1.5px solid #1d231b;background:#fff;border-radius:99px;padding:5px 12px;cursor:pointer}
+.row button.on{background:#1d231b;color:#fff}
+</style></head><body>
+<header><strong>Which look would you rather wear today?</strong>
+<input id="rater" placeholder="Your initials" size="10"><span id="progress"></span><button id="dl">Download picks</button></header>
+<main id="list"></main>
+<script>
+const PAIRS=${data};const STORE='stylist-eval-pairs';
+const picks=JSON.parse(localStorage.getItem(STORE)||'{}');
+const rater=document.getElementById('rater');rater.value=localStorage.getItem(STORE+'-rater')||'';
+rater.oninput=()=>localStorage.setItem(STORE+'-rater',rater.value);
+const save=()=>{localStorage.setItem(STORE,JSON.stringify(picks));progress()};
+const progress=()=>{document.getElementById('progress').textContent=Object.keys(picks).length+' / '+PAIRS.length+' picked'};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const side=l=>'<div class="pieces">'+l.map(p=>'<div class="piece"><img loading="lazy" src="'+esc(p.image)+'" alt=""><div>'+esc(p.name)+'</div></div>').join('')+'</div>';
+const list=document.getElementById('list');
+PAIRS.forEach((p,n)=>{
+  const el=document.createElement('section');el.className='card';
+  el.innerHTML='<div class="ctx">#'+(n+1)+' · '+esc(p.context)+'</div><div class="sides"><div class="side">'+side(p.left)+'</div><div class="side">'+side(p.right)+'</div></div>'+
+    '<div class="row"><button data-v="left">Left</button><button data-v="tie">About the same</button><button data-v="right">Right</button></div>';
+  const winner=v=>v==='tie'?'tie':v==='left'?p.leftIs:(p.leftIs==='ai'?'rules':'ai');
+  const paint=()=>el.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',picks[p.key]?.side===b.dataset.v));
+  el.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{picks[p.key]={key:p.key,side:b.dataset.v,winner:winner(b.dataset.v)};save();paint();});
+  paint();list.appendChild(el);
+});
+document.getElementById('dl').onclick=()=>{const out=Object.values(picks).map(x=>({key:x.key,winner:x.winner,rater:rater.value||undefined}));
+  const blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='stylist-pair-picks-'+(rater.value||'rater')+'.json';a.click();};
 progress();
 </script></body></html>`;
 }
