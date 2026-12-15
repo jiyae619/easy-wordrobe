@@ -83,6 +83,19 @@ describe('outfit slots', () => {
         expect(isValidOutfit(itemsFromSlots(slots, all))).toBe(true);
     });
 
+    it('spins a top under the layer instead of leaving the top empty', () => {
+        const coat = item(ClothingCategory.Outerwear);
+        const shirt = item(ClothingCategory.Tops);
+        const trousers = item(ClothingCategory.Bottoms);
+        const options = buildReelOptions([coat, shirt, trousers]);
+        for (let seed = 0; seed < 6; seed += 1) {
+            const slots = assembleCodeSlots(options, { layer: coat.id }, new Set(), 4, seed);
+            expect(slots.top).toBe(shirt.id);
+        }
+        // A locked empty top is the user's choice and stays empty.
+        expect(assembleCodeSlots(options, { layer: coat.id, top: null }, new Set(), 4, 0).top).toBeNull();
+    });
+
     it('wraps indices and orders colours by lightness', () => {
         expect(wrapIndex(-1, 4)).toBe(3);
         expect(wrapIndex(5, 4)).toBe(1);

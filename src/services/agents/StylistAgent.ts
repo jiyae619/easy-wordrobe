@@ -1,4 +1,5 @@
 import {
+    ClothingCategory,
     type ClothingItem,
     type FashionMood,
     type WeatherData,
@@ -9,7 +10,7 @@ import { getTextProvider } from "../vision/providerRegistry";
 import { getAgentFailureReason } from "./agentErrors";
 import { createAgentTraceId, recordAgentMetric } from "./agentTelemetry";
 import { StylistAliases, clampSentences, getCurrentSeason, computeWearScore, computeWeatherMatch, mapStylistSuggestions, parseAgentJson, sanitizeUiCopy } from "./agentOutputGuards";
-import { assembleMoodLooks, computeMoodMatch, moodFitTier, selectMoodCandidates } from "./moodFit";
+import { addTopUnderOuter, assembleMoodLooks, computeMoodMatch, moodFitTier, selectMoodCandidates } from "./moodFit";
 import { applyWeatherNeeds, readWeather, weatherBrief, weatherNeeds } from "./weatherFit";
 import { getMoodStyle } from "../../data/moodStyles";
 import { itemName } from '../../utils/itemName';
@@ -61,6 +62,7 @@ export const StylistAgent = {
         const conditions = readWeather(weather);
         const { items: candidates, fit } = selectMoodCandidates(clothes, mood.id, conditions);
         const needs = weatherNeeds(candidates, conditions);
+        const candidateTops = candidates.filter((c) => c.category === ClothingCategory.Tops);
 
         // 2. Wardrobe JSON with only the fields the model needs. Items go to the model under short
         // aliases ("i1", "i2", ...) instead of their 20-36 character ids: every id costs ~15-25
@@ -120,7 +122,9 @@ CHOOSE IN THIS ORDER OF IMPORTANCE:
 1. Mood: every outfit must read as ${mood.name} at a glance. Anchor each outfit on at least one "high" piece and keep formality consistent inside an outfit (no gym pieces with tailoring, no evening pieces with athletic wear).
 2. Weather: follow every WEATHER NOW rule above (layers, weatherproof outer layer, boots).
 3. Composition (strict). Each outfit is ONE of:
-   - Bottoms-based: EXACTLY 1 "bottoms" item and at least 1 top layer from "tops" or "outerwear"; extra outerwear layers are optional. Never 2 bottoms.
+${candidateTops.length > 0
+    ? '   - Bottoms-based: EXACTLY 1 "bottoms" item and at least 1 "tops" item; "outerwear" goes over a top, never instead of one (no blazer or coat over nothing). Never 2 bottoms.'
+    : '   - Bottoms-based: EXACTLY 1 "bottoms" item and at least 1 "outerwear" item (this closet has no tops). Never 2 bottoms.'}
    - Dress-based: EXACTLY 1 "dresses" item, optional outerwear. Never a dress with bottoms.
    - Either shape may add 0 or 1 "shoes" item.
 ${priorityRule}
@@ -154,11 +158,16 @@ Output strictly a JSON array of 3 objects, no markdown:
             // rain gets the raincoat and boots, a cold one a coat. Wear score is measured against the
             // whole closet; best mood match leads the stack. weatherPatched counts the looks the code
             // had to fix, so the model's own weather compliance stays measurable (Stylist eval).
+            // topAdded counts looks that put a layer over no top and got one from the code.
             let weatherPatched = 0;
+            let topAdded = 0;
+            const takenTops = new Set(mapped.suggestions.flatMap((s) => s.items.filter((c) => c.category === ClothingCategory.Tops).map((c) => c.id)));
             const looks = mapped.suggestions
                 .map((s, i) => {
-                    const items = applyWeatherNeeds(s.items, candidates, conditions, i);
-                    if (items.length !== s.items.length || items.some((item, j) => item.id !== s.items[j]?.id)) weatherPatched += 1;
+                    const withTop = addTopUnderOuter(s.items, candidateTops, i, takenTops);
+                    if (withTop.length !== s.items.length) topAdded += 1;
+                    const items = applyWeatherNeeds(withTop, candidates, conditions, i);
+                    if (items.length !== withTop.length || items.some((item, j) => item.id !== withTop[j]?.id)) weatherPatched += 1;
                     return {
                         ...s,
                         items,
@@ -177,7 +186,7 @@ Output strictly a JSON array of 3 objects, no markdown:
                 outputCount: mapped.suggestions.length,
                 invalidIdsDropped: mapped.invalidIdsDropped,
                 invalidOutfitsDropped: mapped.invalidOutfitsDropped,
-                meta: { weatherPatched },
+                meta: { weatherPatched, topAdded },
             });
             return looks;
 

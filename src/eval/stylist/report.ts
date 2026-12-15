@@ -37,6 +37,7 @@ const SCORECARD: Array<[string, (s: EvalSummary) => string, string]> = [
     ['Looks with a piece wrong for the weather', (s) => pct(s.weatherBreakRate), 'Lower is better'],
     ['Looks missing a needed layer / boots', (s) => pct(s.weatherMissingRate), 'Lower is better'],
     ['Looks the code fixed for weather', (s) => pct(s.weatherPatchedRate), 'Model missed a weather rule (AI only)'],
+    ['Looks the code gave a top', (s) => pct(s.topAddedRate), 'Model put a layer over no top (AI only)'],
     ['Distinct looks per batch (of 3)', (s) => num(s.avgDistinct, 2), ''],
     ['Piece overlap between looks', (s) => pct(s.avgOverlap), 'Lower = more variety'],
     ['"Wear more" piece used', (s) => pct(s.priorityHonoredRate), 'Cases with a priority piece'],

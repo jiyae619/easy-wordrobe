@@ -120,8 +120,10 @@ describe('stylist eval', () => {
                 const latencyMs = performance.now() - t;
                 // The matching validation metric carries how many looks the code fixed for the weather.
                 const metric = [...getAgentMetrics()].reverse().find((m) => m.agent === 'stylist' && m.phase === 'validation' && m.ts >= Date.now() - latencyMs - 5);
-                const weatherPatched = looks.some((l) => l.isFallback) ? null : Number(metric?.meta?.weatherPatched ?? 0);
-                return gradeBatch(looks, c, 'ai', { latencyMs, weatherPatched });
+                const fellBack = looks.some((l) => l.isFallback);
+                const weatherPatched = fellBack ? null : Number(metric?.meta?.weatherPatched ?? 0);
+                const topAdded = fellBack ? null : Number(metric?.meta?.topAdded ?? 0);
+                return gradeBatch(looks, c, 'ai', { latencyMs, weatherPatched, topAdded });
             });
             runs.push({ source: 'ai', batches });
             const fellBack = batches.filter((b) => b.fallback).length;

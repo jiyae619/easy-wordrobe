@@ -4,7 +4,7 @@ import { MOODS, isMoodId, moodLabel, resolveMoodId } from "../../../data/moods";
 import { MOOD_STYLES } from "../../../data/moodStyles";
 import { VALID_MOODS, normalizeMoodIds } from "../agentOutputGuards";
 import { buildCodeLooks } from "../StylistAgent";
-import { OFF_MOOD_THRESHOLD, assembleMoodLooks, computeMoodMatch, itemMoodFit, moodFitTier, selectMoodCandidates } from "../moodFit";
+import { OFF_MOOD_THRESHOLD, addTopUnderOuter, assembleMoodLooks, computeMoodMatch, itemMoodFit, moodFitTier, selectMoodCandidates } from "../moodFit";
 
 const ALL = [Season.Spring, Season.Summer, Season.Fall, Season.Winter];
 
@@ -185,5 +185,41 @@ describe("instant preview looks (buildCodeLooks)", () => {
             expect(look.moodMatch).toBeGreaterThan(0);
             expect(look.weatherMatch).toBeGreaterThanOrEqual(50);
         });
+    });
+});
+
+describe("a layer always goes over a top", () => {
+    const blazer = piece("blazer", ClothingCategory.Outerwear, "Blazer", "Navy", ["professional"]);
+    const trousers = piece("trousers", ClothingCategory.Bottoms, "Tailored Trousers", "Black", ["professional"]);
+    const shirt = piece("shirt", ClothingCategory.Tops, "Button-Down Shirt", "White", ["professional"]);
+    const knit = piece("knit", ClothingCategory.Tops, "Knit Sweater", "Cream", ["casual"]);
+    const dress = piece("dress", ClothingCategory.Dresses, "Wrap Dress", "Black", ["occasion"]);
+
+    it("puts a top under a layer, after the layer", () => {
+        const look = addTopUnderOuter([blazer, trousers], [shirt, knit]);
+        expect(look.map((i) => i.id)).toEqual(["blazer", "shirt", "trousers"]);
+    });
+
+    it("prefers a top the other looks do not wear, and leaves complete looks alone", () => {
+        expect(addTopUnderOuter([blazer, trousers], [shirt, knit], 0, new Set(["shirt"])).map((i) => i.id)).toContain("knit");
+        expect(addTopUnderOuter([blazer, shirt, trousers], [knit])).toHaveLength(3);
+        expect(addTopUnderOuter([blazer, dress], [shirt])).toHaveLength(2);
+    });
+
+    it("keeps a layer as the only top layer when the closet has no tops", () => {
+        expect(addTopUnderOuter([blazer, trousers], [])).toHaveLength(2);
+    });
+
+    it("never builds a coat-over-nothing look when the closet has tops", () => {
+        for (const mood of MOODS) {
+            for (const temperatureC of [2, 11, 19, 30, null]) {
+                for (const look of assembleMoodLooks(closet, mood.id, { temperatureC })) {
+                    const has = (c: ClothingCategory) => look.some((i) => i.category === c);
+                    if (has(ClothingCategory.Bottoms) && has(ClothingCategory.Outerwear)) {
+                        expect(has(ClothingCategory.Tops), `${mood.id} ${temperatureC}: ${look.map((i) => i.id).join(", ")}`).toBe(true);
+                    }
+                }
+            }
+        }
     });
 });

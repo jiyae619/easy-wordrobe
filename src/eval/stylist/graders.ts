@@ -55,6 +55,8 @@ export interface BatchGrade {
     skippedRespected: boolean | null;
     /** Looks the code had to fix for the weather after the model answered (AI only). */
     weatherPatched: number | null;
+    /** Looks where the model put a layer over no top and the code added one (AI only). */
+    topAdded: number | null;
     looks: LookGrade[];
 }
 
@@ -153,7 +155,7 @@ export function gradeBatch(
     looks: OutfitSuggestion[],
     testCase: StylistEvalCase,
     source: LookSource,
-    extra: { latencyMs: number; weatherPatched?: number | null },
+    extra: { latencyMs: number; weatherPatched?: number | null; topAdded?: number | null },
 ): BatchGrade {
     const graded = looks.map((l) => gradeLook(l, testCase));
     const keys = graded.map((g) => [...g.itemIds].sort().join('+'));
@@ -186,6 +188,7 @@ export function gradeBatch(
         priorityHonored: priorityIds.length === 0 ? null : priorityIds.some((id) => used.includes(id)),
         skippedRespected: skippedIds.length === 0 ? null : used.filter((id) => skippedIds.includes(id)).length <= 1,
         weatherPatched: extra.weatherPatched ?? null,
+        topAdded: extra.topAdded ?? null,
         looks: graded,
     };
 }
@@ -217,6 +220,7 @@ export interface EvalSummary {
     priorityHonoredRate: number | null;
     skippedRespectedRate: number | null;
     weatherPatchedRate: number | null;
+    topAddedRate: number | null;
     avgLatencyMs: number;
 }
 
@@ -250,6 +254,7 @@ export function summarize(batches: BatchGrade[], { gradeCopyText = true } = {}):
         priorityHonoredRate: rateOrNull(batches.map((b) => b.priorityHonored)),
         skippedRespectedRate: rateOrNull(batches.map((b) => b.skippedRespected)),
         weatherPatchedRate: patched.length === 0 ? null : mean(patched.map((b) => (b.weatherPatched ?? 0) / Math.max(1, b.lookCount))),
+        topAddedRate: patched.length === 0 ? null : mean(patched.map((b) => (b.topAdded ?? 0) / Math.max(1, b.lookCount))),
         avgLatencyMs: mean(batches.map((b) => b.latencyMs)),
     };
 }

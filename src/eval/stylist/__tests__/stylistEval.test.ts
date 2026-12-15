@@ -91,7 +91,10 @@ describe('stylist graders', () => {
         const batches = STYLIST_EVAL_CASES.map((c) => gradeBatch(buildCodeLooks(c.wardrobe.items, c.mood, c.weather.data, c.behavioral), c, 'rules', { latencyMs: 0 }));
         const s = summarize(batches, { gradeCopyText: false });
         expect(s.cases).toBe(STYLIST_EVAL_CASES.length);
-        expect(s.fullBatchRate).toBe(1);
+        // A thin closet can give fewer than 3 looks, but never the same outfit twice.
+        expect(s.fullBatchRate).toBeGreaterThan(0.95);
+        expect(batches.every((b) => b.lookCount > 0 && b.distinctLooks === b.lookCount)).toBe(true);
+        expect(s.noTopRate).toBe(0);
         expect(s.weatherBreakRate).toBe(0);
         expect(s.priorityHonoredRate).toBe(1);
         expect(s.copyOkRate).toBeNull();

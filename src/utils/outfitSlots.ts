@@ -136,7 +136,8 @@ export function assembleCodeSlots(
     // Cool weather favours a layer; a "none" layer stays possible when it is warm.
     const wantsLayer = temperatureC == null || temperatureC < 18;
     const layer = choose('layer', !wantsLayer);
-    const top = dress ? null : choose('top', Boolean(layer));
+    // A layer is worn over a top, never instead of one (unless the closet has no tops).
+    const top = dress ? null : choose('top', false);
     const shoes = choose('shoes', false);
     return { layer, top, bottom, shoes };
 }

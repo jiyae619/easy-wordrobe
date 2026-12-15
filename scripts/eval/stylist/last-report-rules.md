@@ -5,33 +5,34 @@
 - Judge: off
 - Human ratings: none
 - Season date: 2026-04-15
-- Git commit: `1c46350` · StylistAgent.ts sha256 `9d59cb150a51`
-- Run at: 2026-12-15T14:48:55Z
+- Git commit: `acf1d73` · StylistAgent.ts sha256 `e6fc2ec3c640`
+- Run at: 2026-12-15T14:59:43Z
 
 ## Scorecard
 
 | Metric | Rules only (baseline) | Notes |
 |---|---|---|
-| **Look pass rate** | 75.8% | All code checks pass (headline) |
-| Batch pass rate | 50.0% | All 3 looks in the batch pass |
-| 3 looks returned | 100.0% |  |
+| **Look pass rate** | 90.8% | All code checks pass (headline) |
+| Batch pass rate | 78.8% | All 3 looks in the batch pass |
+| 3 looks returned | 97.0% |  |
 | Fell back to rules | 0.0% | AI call failed or gave no valid look |
-| Avg mood match (0–100) | 82.4 | Same score as the card on Today |
-| Anchored on a textbook piece | 89.4% |  |
-| Outer layer with no top under it | 17.2% | Lower is better |
-| Looks held back by the closet | 14.1% | Not counted as failures |
-| Avg weather match (0–100) | 79.7 |  |
+| Avg mood match (0–100) | 82.5 | Same score as the card on Today |
+| Anchored on a textbook piece | 89.3% |  |
+| Outer layer with no top under it | 0.0% | Lower is better |
+| Looks held back by the closet | 13.8% | Not counted as failures |
+| Avg weather match (0–100) | 79.1 |  |
 | Looks with a piece wrong for the weather | 0.0% | Lower is better |
 | Looks missing a needed layer / boots | 0.0% | Lower is better |
 | Looks the code fixed for weather | — | Model missed a weather rule (AI only) |
-| Distinct looks per batch (of 3) | 3.00 |  |
-| Piece overlap between looks | 19.9% | Lower = more variety |
+| Looks the code gave a top | — | Model put a layer over no top (AI only) |
+| Distinct looks per batch (of 3) | 2.97 |  |
+| Piece overlap between looks | 21.6% | Lower = more variety |
 | "Wear more" piece used | 100.0% | Cases with a priority piece |
 | Skipped pieces kept to ≤1 | 100.0% | Cases with skipped pieces |
 | Copy follows the rules | — | ≤20 words, ≤2 sentences, no dash, names a color |
 | Avg latency (ms) | 1 |  |
 
-Cases: 66 · looks per source: rules 198
+Cases: 66 · looks per source: rules 196
 
 ## By mood
 
@@ -39,9 +40,9 @@ Look pass rate (avg mood match).
 
 | mood | Rules only (baseline) |
 |---|---|
-| Professional | 66.7% (82) |
-| Casual | 88.4% (95) |
-| Special day | 71.4% (69) |
+| Professional | 92.2% (82) |
+| Casual | 100.0% (95) |
+| Special day | 79.4% (70) |
 
 ## By weather
 
@@ -49,11 +50,11 @@ Look pass rate (avg mood match).
 
 | weather | Rules only (baseline) |
 |---|---|
-| Cold and clear, 2 °C | 61.5% (80) |
-| Cool rain, 11 °C | 56.4% (79) |
-| Mild and sunny, 19 °C | 89.6% (86) |
-| Hot and sunny, 30 °C | 83.3% (83) |
-| No weather reading | 86.1% (83) |
+| Cold and clear, 2 °C | 94.7% (80) |
+| Cool rain, 11 °C | 89.5% (80) |
+| Mild and sunny, 19 °C | 91.7% (86) |
+| Hot and sunny, 30 °C | 88.9% (83) |
+| No weather reading | 88.9% (83) |
 
 ## By closet
 
@@ -61,39 +62,37 @@ Look pass rate (avg mood match).
 
 | closet | Rules only (baseline) |
 |---|---|
-| Office minimalist: neutral, work-leaning, 15 pieces | 86.3% (89) |
-| Weekend casual: denim, knits and athleisure, 17 pieces | 61.1% (81) |
-| Dress-heavy and colorful: skirts, dresses, a few tailored pieces, 18 pieces | 79.2% (91) |
+| Office minimalist: neutral, work-leaning, 15 pieces | 100.0% (89) |
+| Weekend casual: denim, knits and athleisure, 17 pieces | 84.6% (81) |
+| Dress-heavy and colorful: skirts, dresses, a few tailored pieces, 18 pieces | 100.0% (92) |
 | Brand-new user: 5 starter picks, no outer layer, no boots | 77.8% (68) |
 
 ## Failing looks
 
 Up to 20 per source, so regressions are easy to inspect.
 
-### Rules only (baseline) (48 failing)
+### Rules only (baseline) (18 failing)
 
 | Case | Look | Pieces | Why |
 |---|---|---|---|
-| office/professional/cold | 1 | Beige Wool Coat, Black Tailored Trousers, Black Ankle Boots | outer layer with no top under it |
-| office/professional/cool-rain | 1 | Beige Trench Coat, Black Tailored Trousers, Black Ankle Boots | outer layer with no top under it |
-| office/professional/cool-rain | 2 | Beige Trench Coat, Beige Wool Coat, Grey Tailored Trousers, Black Ankle Boots | outer layer with no top under it |
-| office/occasion/cold | 2 | Navy Blazer, Grey Tailored Trousers, Brown Penny Loafers | outer layer with no top under it |
-| office/occasion/cool-rain | 3 | Beige Trench Coat, Navy Blazer, Grey Tailored Trousers, Black Ankle Boots | outer layer with no top under it |
-| weekend/professional/cold | 2 | Grey Cardigan, Blue Slim Jeans, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/cold | 3 | Grey Cardigan, Olive Chinos, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/cool-rain | 2 | Yellow Waterproof Rain Jacket, Blue Slim Jeans, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/cool-rain | 3 | Yellow Waterproof Rain Jacket, Olive Chinos, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/mild | 1 | Grey Cardigan, Olive Chinos, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/hot | 2 | Grey Cardigan, Blue Denim Shorts, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/hot | 3 | Grey Cardigan, Olive Chinos, Brown Ankle Boots | outer layer with no top under it |
-| weekend/professional/unknown | 1 | Grey Cardigan, Olive Chinos, Brown Ankle Boots | outer layer with no top under it |
-| weekend/casual/cold | 2 | Black Puffer Parka, Black Slim Jeans, White Low-Top Sneakers | outer layer with no top under it |
-| weekend/casual/cool-rain | 1 | Yellow Waterproof Rain Jacket, Black Slim Jeans, Brown Ankle Boots | outer layer with no top under it |
-| weekend/casual/cool-rain | 3 | Yellow Waterproof Rain Jacket, Grey Cardigan, Olive Chinos, Brown Ankle Boots | outer layer with no top under it |
-| weekend/occasion/cold | 2 | Grey Cardigan, Blue Slim Jeans, Brown Ankle Boots | outer layer with no top under it |
-| weekend/occasion/cool-rain | 2 | Yellow Waterproof Rain Jacket, Black Slim Jeans, Brown Ankle Boots | no textbook piece for the mood; outer layer with no top under it |
+| weekend/occasion/cool-rain | 2 | Yellow Waterproof Rain Jacket, Cream Knit Sweater, Black Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
 | weekend/occasion/cool-rain | 3 | Yellow Waterproof Rain Jacket, Cream Knit Sweater, Blue Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
-| weekend/occasion/mild | 2 | Grey Cardigan, Black Slim Jeans, Brown Ankle Boots | no textbook piece for the mood; outer layer with no top under it |
+| weekend/occasion/mild | 2 | Grey Cardigan, Cream Knit Sweater, Black Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
+| weekend/occasion/mild | 3 | Cream Knit Sweater, Blue Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
+| weekend/occasion/hot | 2 | Cream Knit Sweater, Black Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
+| weekend/occasion/hot | 3 | Grey Cardigan, Cream Knit Sweater, Blue Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
+| weekend/occasion/unknown | 2 | Grey Cardigan, Cream Knit Sweater, Black Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
+| weekend/occasion/unknown | 3 | Cream Knit Sweater, Blue Slim Jeans, Brown Ankle Boots | no textbook piece for the mood |
+| starter/professional/cold | 2 | White Crew Neck T-Shirt, Blue Slim Jeans | no textbook piece for the mood |
+| starter/professional/cool-rain | 2 | White Crew Neck T-Shirt, Blue Slim Jeans | no textbook piece for the mood |
+| starter/professional/mild | 2 | White Crew Neck T-Shirt, Blue Slim Jeans | no textbook piece for the mood |
+| starter/professional/hot | 2 | White Crew Neck T-Shirt, Blue Slim Jeans | no textbook piece for the mood |
+| starter/professional/unknown | 2 | White Crew Neck T-Shirt, Blue Slim Jeans | no textbook piece for the mood |
+| starter/occasion/cold | 2 | White Crew Neck T-Shirt, Beige Chinos | no textbook piece for the mood |
+| starter/occasion/cool-rain | 2 | White Crew Neck T-Shirt, Beige Chinos | no textbook piece for the mood |
+| starter/occasion/mild | 2 | White Crew Neck T-Shirt, Beige Chinos | no textbook piece for the mood |
+| starter/occasion/hot | 2 | White Crew Neck T-Shirt, Beige Chinos | no textbook piece for the mood |
+| starter/occasion/unknown | 2 | White Crew Neck T-Shirt, Beige Chinos | no textbook piece for the mood |
 
 ## How to read this
 

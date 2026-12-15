@@ -123,6 +123,25 @@ export interface AssembleOptions {
     variant?: number;
 }
 
+/**
+ * A bottoms-based look with an outer layer but no top (a coat straight over trousers) gets a top
+ * under the layer: the closet's best-fitting one, rotating by `rotate` and preferring tops the other
+ * looks do not wear (`taken`). `tops` must come best first. A closet with no tops is left as is,
+ * since an outer layer is then the only top layer it has (the composition rules allow that).
+ */
+export function addTopUnderOuter(look: ClothingItem[], tops: ClothingItem[], rotate = 0, taken: Set<string> = new Set()): ClothingItem[] {
+    const needsTop = look.some((p) => p.category === ClothingCategory.Bottoms)
+        && look.some((p) => p.category === ClothingCategory.Outerwear)
+        && !look.some((p) => p.category === ClothingCategory.Tops);
+    if (!needsTop || tops.length === 0) return look;
+    const fresh = tops.filter((t) => !taken.has(t.id));
+    const pool = fresh.length > 0 ? fresh : tops;
+    const top = pool[rotate % pool.length];
+    taken.add(top.id);
+    const at = look.findIndex((p) => p.category !== ClothingCategory.Outerwear);
+    return [...look.slice(0, at), top, ...look.slice(at)];
+}
+
 /** Deterministic pseudo-random in [0, 1) from a string. */
 function hashUnit(text: string): number {
     let hash = 0x811c9dc5;
@@ -134,7 +153,7 @@ function hashUnit(text: string): number {
 }
 
 /**
- * Code-assembled looks for a mood: bottoms-based (top layer + 1 bottom) or dress-based, each with a
+ * Code-assembled looks for a mood: bottoms-based (a top, optionally under a layer, + 1 bottom) or dress-based, each with a
  * pair of shoes when there are any and whatever today's weather requires (a raincoat and boots in
  * rain, a coat when cold: weatherFit.applyWeatherNeeds), ranked by mood fit first, then weather fit,
  * then wear priorities, and kept distinct from each other. Same composition rules as
@@ -180,22 +199,6 @@ export function assembleMoodLooks(clothes: ClothingItem[], moodId: string, optio
     for (const dress of dresses) bases.push({ pieces: [dress], score: s(dress) });
     bases.sort((a, b) => b.score - a.score);
 
-    // Greedy, distinct: first pass never reuses a core piece; a second pass allows reuse if needed.
-    const chosen: Base[] = [];
-    const used = new Set<string>();
-    for (const strict of [true, false]) {
-        for (const base of bases) {
-            if (chosen.length >= count) break;
-            if (chosen.includes(base)) continue;
-            if (strict && base.pieces.some((p) => used.has(p.id))) continue;
-            if (!strict && chosen.some((c) => c.pieces.every((p, i) => base.pieces[i]?.id === p.id))) continue;
-            chosen.push(base);
-            base.pieces.forEach((p) => used.add(p.id));
-        }
-    }
-
-    const usedOuter = new Set<string>();
-    const usedShoes = new Set<string>();
     const pickRotating = (group: ClothingItem[], taken: Set<string>, exclude: ClothingItem[]) => {
         const options = group.filter((c) => !exclude.includes(c));
         const pick = options.find((c) => !taken.has(c.id)) ?? options[0];
@@ -203,17 +206,49 @@ export function assembleMoodLooks(clothes: ClothingItem[], moodId: string, optio
         return pick;
     };
 
-    return chosen.map(({ pieces }, i) => {
+    /** Finish a base into a full look; rotation sets are only updated when the look is kept. */
+    const finish = (pieces: ClothingItem[], i: number, used: { outer: Set<string>; shoes: Set<string>; tops: Set<string> }) => {
         const look = [...pieces];
         const hasOuter = look.some((p) => p.category === ClothingCategory.Outerwear);
         // With a reading, the weather rules decide the layer (and swap in boots for rain); without
         // one, a cool calendar season still gets a layer.
         if (!weather && cool && !hasOuter) {
-            const layer = pickRotating(outer, usedOuter, look);
+            const layer = pickRotating(outer, used.outer, look);
             if (layer) look.unshift(layer);
         }
-        const shoe = pickRotating(shoes, usedShoes, look);
+        const shoe = pickRotating(shoes, used.shoes, look);
         if (shoe) look.push(shoe);
-        return applyWeatherNeeds(look, items, weather, i);
-    });
+        // A blazer or coat chosen as the top layer still needs a shirt or knit under it.
+        return addTopUnderOuter(applyWeatherNeeds(look, items, weather, i), tops, 0, used.tops);
+    };
+
+    // Greedy, distinct: the first pass never reuses a core piece, a second pass allows reuse if
+    // needed. Looks are compared once finished, since the added layer, top and boots can make two
+    // bases end up as the same outfit; a repeat is dropped and the next base is tried.
+    const looks: ClothingItem[][] = [];
+    const chosen: Base[] = [];
+    const usedCore = new Set<string>();
+    const seen = new Set<string>();
+    const used = { outer: new Set<string>(), shoes: new Set<string>(), tops: new Set<string>() };
+    const keyOf = (look: ClothingItem[]) => look.map((p) => p.id).sort().join('+');
+    for (const strict of [true, false]) {
+        for (const base of bases) {
+            if (looks.length >= count) break;
+            if (chosen.includes(base)) continue;
+            if (strict && base.pieces.some((p) => usedCore.has(p.id))) continue;
+            const trial = { outer: new Set(used.outer), shoes: new Set(used.shoes), tops: new Set([...used.tops, ...base.pieces.map((p) => p.id)]) };
+            const look = finish(base.pieces, looks.length, trial);
+            const key = keyOf(look);
+            if (seen.has(key)) continue;
+            chosen.push(base);
+            seen.add(key);
+            looks.push(look);
+            base.pieces.forEach((p) => usedCore.add(p.id));
+            used.outer = trial.outer;
+            used.shoes = trial.shoes;
+            used.tops = new Set([...trial.tops].filter((id) => tops.some((t) => t.id === id)));
+            look.filter((p) => p.category === ClothingCategory.Tops).forEach((p) => used.tops.add(p.id));
+        }
+    }
+    return looks;
 }
