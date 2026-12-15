@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X, Check, Loader2, RefreshCw, Sparkles, SlidersHorizontal } from 'lucide-react';
 import { useWardrobe } from '../../context/WardrobeContext';
 import { ClothingCategory, type ClothingItem, type OutfitSuggestion } from '../../types';
@@ -20,6 +20,7 @@ import { PieceSheet } from '../picks/PieceSheet';
 import { SwipeDeck, type SwipeDeckHandle, type SwipeDir } from '../picks/SwipeDeck';
 import { daysIdle, buildReelOptions, itemsFromSlots, slotsFromItems, type OutfitSlots, type SlotId } from '../../utils/outfitSlots';
 import { wornToday } from '../../utils/wearLog';
+import { changedPieces, lookRefFor, weatherKey, type LookEvent, type LookRef } from '../../services/feedback/lookFeedback';
 
 interface DeckState {
     key: string;
@@ -27,6 +28,10 @@ interface DeckState {
     /** Per-look piece swaps made from the piece sheet. */
     overrides: Record<string, Partial<OutfitSlots>>;
     wornLook: number | null;
+    /** 👍 / 👎 per look id. */
+    thumbs: Record<string, 'up' | 'down'>;
+    /** Look whose 👎 reason chips are open. */
+    reasonsFor: string | null;
 }
 
 const SLOT_LABEL: Partial<Record<ClothingCategory, string>> = {
@@ -37,11 +42,11 @@ const SLOT_LABEL: Partial<Record<ClothingCategory, string>> = {
     [ClothingCategory.Shoes]: 'Shoes',
 };
 
-const freshDeck = (key: string): DeckState => ({ key, index: 0, overrides: {}, wornLook: null });
+const freshDeck = (key: string): DeckState => ({ key, index: 0, overrides: {}, wornLook: null, thumbs: {}, reasonsFor: null });
 
 interface LooksDeckProps {
     /** Open a look in Tweak mode (the rails), or start from scratch when no slots are given. */
-    onTweak: (slots?: OutfitSlots) => void;
+    onTweak: (slots?: OutfitSlots, from?: LookRef) => void;
 }
 
 /**
@@ -50,7 +55,7 @@ interface LooksDeckProps {
  * rails. Tap a piece in the mirror to see it up close, and swap it there for another of the same kind.
  */
 export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
-    const { clothes, outfits, logSuggestionEvent } = useWardrobe();
+    const { clothes, outfits, logSuggestionEvent, logLookEvent } = useWardrobe();
     const [mood] = useMood();
     const { weather, isLoading: weatherLoading } = useTodayWeather();
     const readiness = getWardrobeReadiness(clothes);
@@ -62,7 +67,7 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
     const looksKey = looks.map((l) => l.id).join(',');
     const [deck, setDeck] = useState<DeckState>(() => freshDeck(looksKey));
     const current = deck.key === looksKey ? deck : freshDeck(looksKey);
-    const { index, overrides, wornLook } = current;
+    const { index, overrides, wornLook, thumbs, reasonsFor } = current;
     const updateDeck = (patch: Partial<DeckState>) => setDeck({ ...current, ...patch });
 
     const options = useMemo(() => buildReelOptions(clothes), [clothes]);
@@ -92,8 +97,45 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
     const alternatives = (slot: SlotId, current: ClothingItem | undefined): ClothingItem[] =>
         options[slot].filter((o): o is ClothingItem => Boolean(o) && (!current || o!.category === current.category));
 
-    const swap = (look: OutfitSuggestion, slot: SlotId, id: string) =>
+    /** Feedback for one suggested look (services/feedback/lookFeedback.ts). */
+    const track = (look: OutfitSuggestion, action: LookEvent['action'], extra: Partial<LookEvent> = {}) =>
+        logLookEvent({ ...lookRefFor(look, looks.indexOf(look)), action, mood: mood.id, weather: weatherKey(weather), via: 'deck', ...extra });
+
+    // "shown" once per look, when it becomes the top card.
+    const shownRef = useRef(new Set<string>());
+    const topLook = looks[index];
+    useEffect(() => {
+        if (!topLook || shownRef.current.has(topLook.id)) return;
+        shownRef.current.add(topLook.id);
+        logLookEvent({ ...lookRefFor(topLook, index), action: 'shown', mood: mood.id, weather: weatherKey(weather), via: 'deck' });
+    }, [topLook, index, mood.id, weather, logLookEvent]);
+
+    const swap = (look: OutfitSuggestion, slot: SlotId, id: string) => {
+        const fromId = slotsFromItems(effective(look).items)[slot];
+        if (fromId !== id) track(look, 'swapped', { slot, fromId, toId: id });
         updateDeck({ overrides: { ...overrides, [look.id]: { ...overrides[look.id], [slot]: id } } });
+    };
+
+    const rate = (look: OutfitSuggestion, value: 'up' | 'down') => {
+        const next = { ...thumbs };
+        if (thumbs[look.id] === value) {
+            delete next[look.id];
+            track(look, 'thumb_cleared');
+            updateDeck({ thumbs: next, reasonsFor: null });
+            return;
+        }
+        next[look.id] = value;
+        track(look, value === 'up' ? 'thumbs_up' : 'thumbs_down');
+        updateDeck({ thumbs: next, reasonsFor: value === 'down' ? look.id : null });
+    };
+
+    const giveReason = (look: OutfitSuggestion, reason: string) => {
+        track(look, 'reason', { reasons: [reason] });
+        updateDeck({ reasonsFor: null });
+    };
+
+    /** The look whose wear is waiting out the undo window. */
+    const pendingWear = useRef<OutfitSuggestion | null>(null);
 
     const onSwipe = (key: string, dir: SwipeDir) => {
         const lookIndex = looks.findIndex((l) => l.id === key);
@@ -102,7 +144,8 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
         const items = effective(look).items;
         const ids = items.map((i) => i.id);
         if (dir === 'up') {
-            onTweak(slotsFromItems(items));
+            track(look, 'tweak_opened');
+            onTweak(slotsFromItems(items), lookRefFor(look, lookIndex));
             return;
         }
         let worn = wornLook;
@@ -112,16 +155,24 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
             } else {
                 setSavedText(wearSavedLine({ items, weather, moodId: mood.id, dustyDays }));
                 wear(ids, mood.id, weather);
+                track(look, 'wore', { itemIds: ids, changedPieces: changedPieces(look.items.map((i) => i.id), ids) });
+                pendingWear.current = look;
                 worn = lookIndex;
             }
         }
-        if (dir === 'left') void logSuggestionEvent('skipped', ids, mood.id);
-        updateDeck({ index: lookIndex + 1, wornLook: worn });
+        if (dir === 'left') {
+            void logSuggestionEvent('skipped', ids, mood.id);
+            track(look, 'skipped');
+        }
+        updateDeck({ index: lookIndex + 1, wornLook: worn, reasonsFor: null });
     };
 
     const showDifferent = async () => {
         const current = looks[index];
-        if (current) void logSuggestionEvent('regenerated', effective(current).items.map((i) => i.id), mood.id);
+        if (current) {
+            void logSuggestionEvent('regenerated', effective(current).items.map((i) => i.id), mood.id);
+            track(current, 'regenerated');
+        }
         await regenerate();
     };
 
@@ -139,6 +190,11 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
                     index={index + j}
                     total={looks.length}
                     onInspect={j === 0 ? (slot) => setInspecting({ lookId: look.id, slot }) : undefined}
+                    thumb={thumbs[look.id] ?? null}
+                    onThumb={j === 0 ? (v) => rate(look, v) : undefined}
+                    reasonsOpen={j === 0 && reasonsFor === look.id}
+                    onReason={j === 0 ? (r) => giveReason(look, r) : undefined}
+                    onCloseReasons={() => updateDeck({ reasonsFor: null })}
                 />
             ),
         };
@@ -250,7 +306,12 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
 
             {sheet}
 
-            <WearToast isPending={isPending} logged={logged} notice={notice} savedText={savedText} onUndo={() => { undo(); updateDeck({ wornLook: null }); }} />
+            <WearToast isPending={isPending} logged={logged} notice={notice} savedText={savedText} onUndo={() => {
+                undo();
+                if (pendingWear.current) track(pendingWear.current, 'wear_undone');
+                pendingWear.current = null;
+                updateDeck({ wornLook: null });
+            }} />
         </div>
     );
 };

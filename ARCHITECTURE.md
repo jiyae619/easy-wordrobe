@@ -711,6 +711,9 @@ Today loads and requests weather
       /{correctionId}           → ColorCorrection document
     /suggestionEvents           (Subcollection - rejected suggestions: skipped / regenerated)
       /{eventId}                → SuggestionEvent document (feeds Stylist deprioritization)
+    /lookEvents                 (Subcollection - what the user did with each suggested look)
+      /{eventId}                → LookEvent: shown, 👍/👎 (+ reason), swapped, tweak, spun, wore, skipped
+                                  (services/feedback/lookFeedback.ts; read by npm run feedback:report)
     /agentHealth                (Subcollection - daily agent telemetry aggregate)
       /{YYYY-MM-DD}             → { <agent>Total, <agent>Fallback, parseErrors } (atomic increments)
 

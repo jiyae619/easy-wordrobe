@@ -43,7 +43,7 @@ See [AGENTS.md](AGENTS.md) for a detailed breakdown of each agent's inputs, outp
 
 - **Starter closet** — New users swipe through common staples and keep the ones they own, so the app is useful before any photos are taken.
 - **Scan** — Photograph clothes and shoes, several pieces per photo or several photos at once. AI fills in category, color, season and mood tags for one review before adding.
-- **Today** — Pick a mood (Professional, Casual or Special day) and swipe through three looks built for today's weather: right to wear, left to skip, up to tweak. **Tweak** shows one hanger rail per slot; lock pieces and **Spin** for the rest.
+- **Today** — Pick a mood (Professional, Casual or Special day) and swipe through three looks built for today's weather: right to wear, left to skip, up to tweak. 👍 / 👎 rate a look without deciding on it, with optional reasons after a 👎. **Tweak** shows one hanger rail per slot; lock pieces and **Spin** for the rest.
 - **Closet** — Every category on its own rail. Tag a piece "Wear more" and the stylist will work it in.
 - **Style Log** — A wear calendar with a logging streak, most and least worn pieces, and AI nudges about what has been sitting unworn. Forgotten days can be logged afterwards.
 - **Firebase Auth** — Email/password and Google sign-in. All data is user-scoped and isolated.
@@ -151,6 +151,8 @@ npm run preview    # preview production build
 npm run lint       # ESLint
 npx vitest run     # unit tests
 npm run test:agents        # agent quality tests
+npm run eval:stylist       # Stylist eval (rules baseline; + AI with GEMINI_API_KEY)
+npm run feedback:report    # what real users do with suggested looks (needs Firestore access)
 npm run docs:style-rules   # regenerate docs/STYLE_RULES.md
 ```
 
@@ -202,6 +204,7 @@ Sign up and the starter picker opens: swipe through common staples and keep the 
 | [docs/STYLE_RULES.md](docs/STYLE_RULES.md) | Every mood and weather rule, generated from the code |
 | [DESIGN_CONCEPTS.md](DESIGN_CONCEPTS.md) | The three UI directions explored and the one chosen |
 | [scripts/eval/](scripts/eval/) | Intake model eval: harness and reports |
+| [AGENTS.md → Measuring the Stylist](AGENTS.md#measuring-the-stylist) | Stylist eval (offline) and the in-app 👍/👎 feedback loop |
 | [SECURITY.md](SECURITY.md) | API key management and rotation policy |
 
 ---

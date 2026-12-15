@@ -6,6 +6,7 @@
  */
 
 import type { UserSettings } from '../services/firestoreService';
+import type { LookEvent } from '../services/feedback/lookFeedback';
 
 // ==========================================
 // 1. Enums & Constants
@@ -326,6 +327,12 @@ export interface WardrobeContextType {
 
     /** Log a rejected suggestion (best-effort; never blocks the UI) */
     logSuggestionEvent: (action: SuggestionEvent['action'], itemIds: string[], moodId: string) => Promise<void>;
+
+    /**
+     * Log what the user did with a suggested look (thumbs, reasons, swaps, wear, skip). Best-effort:
+     * never blocks the UI. id and date are filled in. See services/feedback/lookFeedback.ts.
+     */
+    logLookEvent: (event: Omit<LookEvent, 'id' | 'date'>) => void;
 
     /** IDs of items bookmarked to try next week */
     bookmarkedItems: string[];

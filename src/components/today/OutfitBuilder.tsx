@@ -28,6 +28,7 @@ import {
 import { haptic } from '../../utils/motion';
 import { loggedKeysOn, outfitKey } from '../../utils/wearLog';
 import { mixNote, stylistLoadingLine, wearSavedLine } from '../../copy/voice';
+import { changedPieces, lookRefFor, weatherKey, type LookEvent, type LookRef } from '../../services/feedback/lookFeedback';
 
 const REEL: Record<SlotId, { label: string; none: string; size: number }> = {
     layer: { label: 'Layer', none: 'No layer', size: 80 },
@@ -50,6 +51,8 @@ export interface BuilderSeed {
     slots?: OutfitSlots;
     /** One piece to build around; it arrives locked so Spin keeps it. */
     lockItemId?: string;
+    /** The suggested look this tweak started from, so a wear after swaps counts against that look. */
+    fromLook?: LookRef;
 }
 
 interface OutfitBuilderProps {
@@ -67,7 +70,7 @@ interface OutfitBuilderProps {
  * code-assembled combinations once the batch is used up.
  */
 export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = null, onBack, onPastDayLogged }) => {
-    const { clothes, outfits, tryItItemIds } = useWardrobe();
+    const { clothes, outfits, tryItItemIds, logLookEvent } = useWardrobe();
     const [mood] = useMood();
     const { weather, cheer } = useTodayWeather();
     const { looks, isLoading: looksLoading } = useStylistLooks(mood, weather);
@@ -168,8 +171,18 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
 
     const markTouched = useCallback(() => { touched.current = true; }, []);
 
+    // Look feedback. Events go to the look the tweak started from; a mix built from scratch is "own".
+    const ownRef = useRef<LookRef>({ lookId: `own-${crypto.randomUUID()}`, source: 'own', position: null, suggestedItemIds: [] });
+    const lastWear = useRef<LookRef | null>(null);
+    const track = (ref: LookRef, action: LookEvent['action'], extra: Partial<LookEvent> = {}) => {
+        if (logDate) return; // logging a past day is not feedback on today's looks
+        logLookEvent({ ...ref, action, mood: mood.id, weather: weatherKey(weather), via: 'tweak', ...extra });
+    };
+    const baseRef = seed?.fromLook ?? ownRef.current;
+
     const spin = () => {
         touched.current = true;
+        track(baseRef, 'spun', { slot: [...locks].join('+') || undefined });
         haptic(12);
         setSpinTurns((t) => t + 1);
         const locked: Partial<OutfitSlots> = {};
@@ -189,6 +202,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
 
     const toggleLock = (slot: SlotId) => {
         touched.current = true;
+        if (!locks.has(slot)) track(baseRef, 'locked', { slot, toId: slots[slot] });
         setLocks((prev) => {
             const next = new Set(prev);
             if (next.has(slot)) next.delete(slot); else next.add(slot);
@@ -233,6 +247,17 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
         setSavedText(logDate ? `Logged for ${dayLabel}.` : wearSavedLine({ items, weather, moodId: mood.id, dustyDays }));
         // A past day has no forecast to attach.
         wear(itemIds, mood.id, logDate ? null : weather, logDate ?? undefined);
+        // Credit the look it started from (with the rails changed against it), else a stylist look it
+        // landed on exactly, else the user's own mix.
+        const ref = seed?.fromLook ?? (matched ? lookRefFor(matched, looks.indexOf(matched)) : ownRef.current);
+        if (ref.source !== 'own') {
+            const suggested = slotsFromItems(clothes.filter((c) => ref.suggestedItemIds.includes(c.id)));
+            for (const slot of SLOT_ORDER) {
+                if (suggested[slot] !== slots[slot]) track(ref, 'swapped', { slot, fromId: suggested[slot], toId: slots[slot] });
+            }
+        }
+        track(ref, 'wore', { itemIds, changedPieces: changedPieces(ref.suggestedItemIds, itemIds) });
+        lastWear.current = ref;
     };
 
     const wearLabel = isPending ? 'Saving…'
@@ -331,7 +356,17 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
                 </button>
             </section>
 
-            <WearToast isPending={isPending} logged={logged} notice={notice} onUndo={undo} savedText={savedText} />
+            <WearToast
+                isPending={isPending}
+                logged={logged}
+                notice={notice}
+                onUndo={() => {
+                    undo();
+                    if (lastWear.current) track(lastWear.current, 'wear_undone');
+                    lastWear.current = null;
+                }}
+                savedText={savedText}
+            />
         </div>
     );
 };

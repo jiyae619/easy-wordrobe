@@ -19,6 +19,7 @@ import { awsNovaService } from "../services/awsNova";
 import { prodDiag } from '../utils/productionDiagnostics';
 import { compressImage, cropImageToBoundingBox, toDataUrl } from '../utils/imageUtils';
 import type { ItemBoundingBox } from '../types';
+import type { LookEvent } from '../services/feedback/lookFeedback';
 import { computeBehavioralAnalytics, computeSeasonalLeastWornIds, getCurrentSeason, moodIdsForStyling } from '../services/agents/agentOutputGuards';
 import { drainAgentMetricTally } from '../services/agents/agentTelemetry';
 import { getActiveProvider } from '../services/vision/providerRegistry';
@@ -606,6 +607,13 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
             console.warn('[Wardrobe] Failed to log suggestion event:', e));
     }, [uid]);
 
+    // --- Look feedback (thumbs, reasons, swaps, wears per suggested look) ---
+    const logLookEvent = useCallback((event: Omit<LookEvent, 'id' | 'date'>) => {
+        if (!uid) return;
+        firestoreService.logLookEvent(uid, { ...event, id: crypto.randomUUID(), date: new Date() }).catch(e =>
+            console.warn('[Wardrobe] Failed to log look event:', e));
+    }, [uid]);
+
     // --- Demo cleanup (one-tap, after the demo tour) ---
 
     // --- Insights ---
@@ -706,6 +714,7 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
             addCatalogItems,
             suggestionEvents,
             logSuggestionEvent,
+            logLookEvent,
         bookmarkedItems,
         bookmarkItem,
         unbookmarkItem,

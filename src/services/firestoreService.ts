@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebaseConfig';
 import type { ClothingItem, WearRecord, ColorCorrection, SuggestionEvent } from '../types';
+import type { LookEvent } from './feedback/lookFeedback';
 
 /** Cached Insights nudge copy — only the LLM output is stored; analytics are recomputed in code. */
 export interface InsightsCache {
@@ -218,6 +219,15 @@ export const firestoreService = {
     async logSuggestionEvent(uid: string, event: SuggestionEvent): Promise<void> {
         const docRef = doc(db, 'users', uid, 'suggestionEvents', event.id);
         await setDoc(docRef, { ...event, date: event.date.toISOString() });
+    },
+
+    // ------ Look feedback (thumbs, swaps, wears per suggested look) ------
+
+    async logLookEvent(uid: string, event: LookEvent): Promise<void> {
+        const docRef = doc(db, 'users', uid, 'lookEvents', event.id);
+        // Firestore rejects undefined fields; optional ones are simply left out.
+        const data = Object.fromEntries(Object.entries({ ...event, date: event.date.toISOString() }).filter(([, v]) => v !== undefined));
+        await setDoc(docRef, data);
     },
 
     async getRecentSuggestionEvents(uid: string, days: number): Promise<SuggestionEvent[]> {

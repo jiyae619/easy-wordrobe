@@ -1,5 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
+import { ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { type ClothingItem, type OutfitSuggestion } from '../../types';
+import { THUMBS_DOWN_REASONS } from '../../services/feedback/lookFeedback';
 import { GarmentImage } from '../common/GarmentImage';
 import { slotsFromItems, SLOT_ORDER, type SlotId } from '../../utils/outfitSlots';
 import { itemName } from '../../utils/itemName';
@@ -10,6 +12,14 @@ interface MirrorCardProps {
     total: number;
     /** Tap a piece to see it up close (and swap it from there). Only the top card gets this. */
     onInspect?: (slot: SlotId) => void;
+    /** The user's thumb on this look, if any. */
+    thumb?: 'up' | 'down' | null;
+    /** Rate the look without deciding on it. Only the top card gets this. */
+    onThumb?: (value: 'up' | 'down') => void;
+    /** After a 👎: show the one-tap reason chips (optional for the user). */
+    reasonsOpen?: boolean;
+    onReason?: (reason: string) => void;
+    onCloseReasons?: () => void;
 }
 
 const GAP = 8;
@@ -80,7 +90,7 @@ function fitGrid(n: number, w: number, h: number): Grid {
  * to the glass (layer, top, bottom or dress, shoes), each labelled; tap one to see it up close and
  * swap it. The code-computed scores sit on top, the stylist's explanation underneath.
  */
-export const MirrorCard: React.FC<MirrorCardProps> = ({ look, index, total, onInspect }) => {
+export const MirrorCard: React.FC<MirrorCardProps> = ({ look, index, total, onInspect, thumb = null, onThumb, reasonsOpen = false, onReason, onCloseReasons }) => {
     const ids = slotsFromItems(look.items);
     const byId = new Map(look.items.map((i) => [i.id, i]));
     const pieces = SLOT_ORDER
@@ -141,8 +151,48 @@ export const MirrorCard: React.FC<MirrorCardProps> = ({ look, index, total, onIn
                 {look.isFallback && (
                     <p className="text-[11px] font-semibold text-amber-700 mb-1">Quick picks while your stylist takes a break.</p>
                 )}
-                {look.explanation && (
-                    <p className="font-display font-bold text-[15px] leading-snug text-ink line-clamp-3 [@media(max-height:760px)]:line-clamp-2">{look.explanation}</p>
+                {reasonsOpen && onReason ? (
+                    <div className="animate-fade-in-up">
+                        <div className="flex items-center justify-between mb-1.5">
+                            <p className="text-xs font-extrabold text-ink">What&rsquo;s off? <span className="font-semibold text-ink/50">(optional)</span></p>
+                            <button type="button" onClick={onCloseReasons} aria-label="Skip the question" className="w-7 h-7 -mr-1 rounded-full flex items-center justify-center text-ink/60">
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                            {THUMBS_DOWN_REASONS.map((r) => (
+                                <button key={r} type="button" onClick={() => onReason(r)} className="h-7 px-2.5 rounded-full border-[1.5px] border-ink bg-white text-[11px] font-bold text-ink active:scale-95">
+                                    {r}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                ) : (
+                    <div className="flex items-end gap-2">
+                        {look.explanation ? (
+                            <p className="flex-1 min-w-0 font-display font-bold text-[15px] leading-snug text-ink line-clamp-3 [@media(max-height:760px)]:line-clamp-2">{look.explanation}</p>
+                        ) : <span className="flex-1" />}
+                        {onThumb && (
+                            <span className="flex gap-1.5 flex-none">
+                                {(['up', 'down'] as const).map((v) => {
+                                    const Icon = v === 'up' ? ThumbsUp : ThumbsDown;
+                                    const on = thumb === v;
+                                    return (
+                                        <button
+                                            key={v}
+                                            type="button"
+                                            onClick={() => onThumb(v)}
+                                            aria-pressed={on}
+                                            aria-label={v === 'up' ? 'I like this look' : 'Not for me'}
+                                            className={`w-9 h-9 rounded-full border-[1.5px] border-ink flex items-center justify-center active:scale-95 ${on ? 'bg-ink text-lime' : 'bg-white text-ink'}`}
+                                        >
+                                            <Icon className="w-4 h-4" />
+                                        </button>
+                                    );
+                                })}
+                            </span>
+                        )}
+                    </div>
                 )}
             </div>
         </article>

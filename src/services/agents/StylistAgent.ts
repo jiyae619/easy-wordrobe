@@ -146,26 +146,19 @@ Output strictly a JSON array of 3 objects, no markdown:
             // Validate against the candidates only: an id of a filtered-out (off-mood) piece is dropped.
             const mapped = mapStylistSuggestions(parsed, candidates, mood, uuidv4, weather?.temperature ?? null);
 
-            recordAgentMetric({
-                agent: "stylist",
-                traceId,
-                phase: "validation",
-                inputCount: clothes.length,
-                outputCount: mapped.suggestions.length,
-                invalidIdsDropped: mapped.invalidIdsDropped,
-                invalidOutfitsDropped: mapped.invalidOutfitsDropped,
-            });
-
             if (mapped.suggestions.length === 0) {
                 throw new Error("No valid outfits with one-bottom rule.");
             }
 
             // The weather requirements are re-checked in code (the model can miss one): a look in the
             // rain gets the raincoat and boots, a cold one a coat. Wear score is measured against the
-            // whole closet; best mood match leads the stack.
-            return mapped.suggestions
+            // whole closet; best mood match leads the stack. weatherPatched counts the looks the code
+            // had to fix, so the model's own weather compliance stays measurable (Stylist eval).
+            let weatherPatched = 0;
+            const looks = mapped.suggestions
                 .map((s, i) => {
                     const items = applyWeatherNeeds(s.items, candidates, conditions, i);
+                    if (items.length !== s.items.length || items.some((item, j) => item.id !== s.items[j]?.id)) weatherPatched += 1;
                     return {
                         ...s,
                         items,
@@ -175,6 +168,18 @@ Output strictly a JSON array of 3 objects, no markdown:
                     };
                 })
                 .sort((a, b) => b.moodMatch - a.moodMatch);
+
+            recordAgentMetric({
+                agent: "stylist",
+                traceId,
+                phase: "validation",
+                inputCount: clothes.length,
+                outputCount: mapped.suggestions.length,
+                invalidIdsDropped: mapped.invalidIdsDropped,
+                invalidOutfitsDropped: mapped.invalidOutfitsDropped,
+                meta: { weatherPatched },
+            });
+            return looks;
 
         } catch (error) {
             console.error("[Stylist Agent] Failed to generate outfits, falling back to code-assembled looks:", error);

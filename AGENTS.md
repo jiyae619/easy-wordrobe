@@ -233,6 +233,20 @@ wearHistory: WearRecord[]      (last 21 days of logged outfits)
 
 ***
 
+## Measuring the Stylist
+
+Two loops, one offline and one with real people. Both compare the AI against the **rules-only looks** (`buildCodeLooks`, what users see when the AI is down): if the AI doesn't beat that on taste, the model call isn't earning its latency and cost.
+
+**Offline eval (`npm run eval:stylist`).** 66 cases in `src/eval/stylist/cases.ts`: 4 closets built only from the starter catalog (85 photos with hand-written metadata, so intake errors can't leak in) × 3 moods × 5 weathers (cold, cool rain, mild, hot, none), plus 6 cases for "Wear more", least-worn and skipped pieces.
+- **Code graders** (`graders.ts`) use the app's own mood and weather rules: shape, off-mood pieces, a textbook anchor, an outer layer with no top under it, pieces wrong for the weather, missing raincoat / layer / boots, variety, priority pieces, copy rules. Misses the closet forces (too few on-mood pieces) are reported as **closet gaps**, not failures. `weatherPatched` (recorded by StylistAgent) counts looks the code had to fix after the model answered, so the model's own weather compliance stays visible.
+- **LLM judge** (`EVAL_JUDGE=1`, `judge.ts`) scores mood, color, weather and "would wear" 1–5 plus a thumbs verdict.
+- **People** rate looks blind on `scripts/eval/stylist/out/review.html` (sources mixed and unlabeled). `EVAL_HUMAN=ratings.json` adds their thumbs to the report and the judge's agreement with them (Cohen's kappa). Trust the judge only at kappa 0.6+.
+- Without `GEMINI_API_KEY` it scores the rules baseline only. Reports: `scripts/eval/stylist/last-report-*.md`.
+
+**In-app feedback (`npm run feedback:report`).** Each card on Today has 👍 / 👎, which rate a look without deciding on it (swipes still mean wear / skip / tweak). A 👎 opens optional one-tap reasons. Every action on a look is logged to `users/{uid}/lookEvents` with the look's id, stack position and source (AI or rules): shown, thumbs, reasons, piece swaps (card or Tweak rails), Tweak, Spin, lock, wear (with how many pieces changed), wear undone, skip, "Show me more". The report rebuilds the funnel per look (shown → thumbs → worn as is / worn after swaps / skipped) by source, mood, position and weather, plus 👎 reasons, most-swapped slots and the looks people turned down, which are the seeds for new eval cases.
+
+***
+
 ## Why Three Agents Instead of One?
 
 The single-agent approach would collapse all three responsibilities into one mega-prompt, hurting each task:

@@ -14,6 +14,7 @@ import { FirstWeekChecklist } from '../components/home/FirstWeekChecklist';
 import { LooksDeck } from '../components/today/LooksDeck';
 import { OutfitBuilder, type BuilderSeed } from '../components/today/OutfitBuilder';
 import type { OutfitSlots } from '../utils/outfitSlots';
+import type { LookRef } from '../services/feedback/lookFeedback';
 
 const WeatherIcon: React.FC<{ condition?: string }> = ({ condition = '' }) => {
     const c = condition.toLowerCase();
@@ -79,8 +80,8 @@ const Today: React.FC = () => {
         if (moodParam) setMood(moodParam);
     }, [moodParam, setMood]);
 
-    const openBuilder = (slots?: OutfitSlots) =>
-        setBuild((b) => ({ seed: slots ? { slots } : null, logDate: null, key: (b?.key ?? 0) + 1 }));
+    const openBuilder = (slots?: OutfitSlots, fromLook?: LookRef) =>
+        setBuild((b) => ({ seed: slots ? { slots, fromLook } : null, logDate: null, key: (b?.key ?? 0) + 1 }));
     const closeBuilder = useCallback(() => setBuild(null), []);
     const pastDayLogged = useCallback(() => navigate('/insights'), [navigate]);
 

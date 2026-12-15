@@ -28,3 +28,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Stylist eval run output (results JSON + review page); the markdown reports are committed
+scripts/eval/stylist/out/
+# Look feedback report output: built from real users' events, never commit it
+scripts/feedback/out/
