@@ -13,7 +13,7 @@ import { MOODS } from '../../data/moods';
 import type { ClothingItem, FashionMood, WeatherData } from '../../types';
 import type { BehavioralContext } from '../../services/agents/StylistAgent';
 
-export const EVAL_SET_VERSION = 'stylist-v1';
+export const EVAL_SET_VERSION = 'stylist-v2';
 
 export interface EvalWardrobe {
     id: string;
@@ -99,6 +99,9 @@ export const EVAL_WEATHERS: EvalWeather[] = [
     { id: 'cool-rain', label: 'Cool rain, 11 °C', data: reading(11, 'Rain', { humidity: 90 }) },
     { id: 'mild', label: 'Mild and sunny, 19 °C', data: reading(19, 'Sunny') },
     { id: 'hot', label: 'Hot and sunny, 30 °C', data: reading(30, 'Sunny', { feelsLike: 32 }) },
+    { id: 'snow', label: 'Snow, -3 °C', data: reading(-3, 'Snow', { feelsLike: -7 }) },
+    { id: 'windy', label: 'Windy and cool, 12 °C', data: reading(12, 'Partly Cloudy', { windSpeed: 45 }) },
+    { id: 'warm-rain', label: 'Warm rain, 26 °C', data: reading(26, 'Rain Showers', { humidity: 85 }) },
     { id: 'unknown', label: 'No weather reading', data: null },
 ];
 

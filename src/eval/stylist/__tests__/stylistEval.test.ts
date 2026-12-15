@@ -19,7 +19,7 @@ describe('stylist eval set', () => {
     it('has stable, unique case ids and only real catalog photos', () => {
         const ids = STYLIST_EVAL_CASES.map((c) => c.id);
         expect(new Set(ids).size).toBe(ids.length);
-        expect(ids.length).toBe(4 * 3 * 5 + 6);
+        expect(ids.length).toBe(4 * 3 * 8 + 6);
         for (const w of EVAL_WARDROBES) {
             for (const item of w.items) {
                 expect(existsSync(join(process.cwd(), 'public', item.imageUrl)), item.imageUrl).toBe(true);
@@ -95,6 +95,8 @@ describe('stylist graders', () => {
         expect(s.fullBatchRate).toBeGreaterThan(0.95);
         expect(batches.every((b) => b.lookCount > 0 && b.distinctLooks === b.lookCount)).toBe(true);
         expect(s.noTopRate).toBe(0);
+        expect(s.stackedCoatRate).toBe(0);
+        expect(s.weatherBreakRate).toBe(0);
         expect(s.weatherBreakRate).toBe(0);
         expect(s.priorityHonoredRate).toBe(1);
         expect(s.copyOkRate).toBeNull();

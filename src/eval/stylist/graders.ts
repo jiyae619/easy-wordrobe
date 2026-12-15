@@ -8,7 +8,7 @@
  */
 import { ClothingCategory, type ClothingItem, type OutfitSuggestion } from '../../types';
 import { HIGH_FIT_THRESHOLD, OFF_MOOD_THRESHOLD, itemMoodFit, selectMoodCandidates } from '../../services/agents/moodFit';
-import { OFF_WEATHER_THRESHOLD, isWeatherproofOuter, itemWeatherFit, readWeather, weatherNeeds } from '../../services/agents/weatherFit';
+import { OFF_WEATHER_THRESHOLD, isCoat, isShelter, itemWeatherFit, readWeather, weatherNeeds } from '../../services/agents/weatherFit';
 import { BOOT_TERMS } from '../../data/weatherStyles';
 import type { StylistEvalCase } from './cases';
 
@@ -23,6 +23,8 @@ export interface LookGrade {
     highAnchor: boolean;
     /** Outer layer over no top (a rain jacket or blazer straight over bare skin). */
     noTopUnderOuter: boolean;
+    /** Two coats or jackets at once (a raincoat over a wool coat). */
+    stackedCoats: boolean;
     /**
      * The closet itself is short for this mood: it has too few on-mood pieces (so off-mood ones had
      * to be used) or no textbook piece at all. Those misses are reported but do not fail the look:
@@ -90,7 +92,7 @@ export function gradeLook(look: OutfitSuggestion, testCase: StylistEvalCase): Lo
     const conditions = readWeather(testCase.weather.data);
     const { items: candidates } = selectMoodCandidates(testCase.wardrobe.items, moodId, conditions);
     const needs = weatherNeeds(candidates, conditions);
-    const shell = items.some(isWeatherproofOuter);
+    const shell = items.some((i) => isShelter(i, conditions));
 
     const moodFits = items.map((i) => itemMoodFit(i, moodId));
     const offMoodPieces = moodFits.filter((f) => f < OFF_MOOD_THRESHOLD).length;
@@ -103,12 +105,13 @@ export function gradeLook(look: OutfitSuggestion, testCase: StylistEvalCase): Lo
     const noTopUnderOuter = items.some((i) => i.category === ClothingCategory.Bottoms)
         && items.some((i) => i.category === ClothingCategory.Outerwear)
         && !items.some((i) => i.category === ClothingCategory.Tops);
+    const stackedCoats = items.filter(isCoat).length > 1;
     const weatherBreakingPieces = conditions
         ? items.filter((i) => itemWeatherFit(i, conditions, { shell }) < OFF_WEATHER_THRESHOLD).length
         : 0;
 
     const weatherMissing: string[] = [];
-    if (needs.weatherproofOuter.length > 0 && !shell) weatherMissing.push('weatherproof layer');
+    if (needs.weatherproofOuter.length > 0 && !items.some((i) => needs.weatherproofOuter.some((c) => c.id === i.id))) weatherMissing.push('weatherproof layer');
     else if (needs.outer && candidates.some((c) => c.category === ClothingCategory.Outerwear) && !items.some((i) => i.category === ClothingCategory.Outerwear)) {
         weatherMissing.push('outer layer');
     }
@@ -121,6 +124,7 @@ export function gradeLook(look: OutfitSuggestion, testCase: StylistEvalCase): Lo
         offMoodPieces > 0 && !closetGap.includes('too few on-mood pieces') && `${offMoodPieces} off-mood piece(s)`,
         !highAnchor && !closetGap.includes('no textbook piece for the mood') && 'no textbook piece for the mood',
         noTopUnderOuter && 'outer layer with no top under it',
+        stackedCoats && 'two coats at once',
         weatherBreakingPieces > 0 && `${weatherBreakingPieces} piece(s) wrong for the weather`,
         weatherMissing.length > 0 && `missing ${weatherMissing.join(' + ')}`,
     ].filter((f): f is string => Boolean(f));
@@ -133,6 +137,7 @@ export function gradeLook(look: OutfitSuggestion, testCase: StylistEvalCase): Lo
         offMoodPieces,
         highAnchor,
         noTopUnderOuter,
+        stackedCoats,
         closetGap,
         weatherBreakingPieces,
         weatherMissing,
@@ -212,6 +217,7 @@ export interface EvalSummary {
     weatherMissingRate: number;
     anchorRate: number;
     noTopRate: number;
+    stackedCoatRate: number;
     /** Looks held back by the closet, not the stylist (see LookGrade.closetGap). */
     closetGapRate: number;
     avgDistinct: number;
@@ -247,6 +253,7 @@ export function summarize(batches: BatchGrade[], { gradeCopyText = true } = {}):
         weatherMissingRate: rate(looks.map((l) => l.weatherMissing.length > 0)),
         anchorRate: rate(looks.map((l) => l.highAnchor)),
         noTopRate: rate(looks.map((l) => l.noTopUnderOuter)),
+        stackedCoatRate: rate(looks.map((l) => l.stackedCoats)),
         closetGapRate: rate(looks.map((l) => l.closetGap.length > 0)),
         avgDistinct: mean(batches.map((b) => b.distinctLooks)),
         avgOverlap: mean(batches.map((b) => b.overlap)),

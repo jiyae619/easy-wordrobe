@@ -102,6 +102,22 @@ describe("itemWeatherFit", () => {
     });
 });
 
+describe("heat and chill vetoes", () => {
+    const hot = readWeather(weather(30, "Sunny", { feelsLike: 32 }));
+    it("keeps sweaters and boots out at 30 °C", () => {
+        for (const sub of ["Knit Sweater", "Cashmere Crewneck", "Ankle Boots", "Chelsea Boots"]) {
+            expect(itemWeatherFit({ subcategory: sub, aiTags: [] }, hot)).toBeLessThan(OFF_WEATHER_THRESHOLD);
+        }
+        expect(itemWeatherFit({ subcategory: "Sweatshirt", aiTags: [] }, hot)).toBeGreaterThanOrEqual(OFF_WEATHER_THRESHOLD);
+    });
+    it("keeps shorts and sundresses out at 11 °C", () => {
+        const cool = readWeather(weather(11, "Cloudy"));
+        for (const sub of ["Denim Shorts", "Sundress"]) {
+            expect(itemWeatherFit({ subcategory: sub, aiTags: [] }, cool)).toBeLessThan(OFF_WEATHER_THRESHOLD);
+        }
+    });
+});
+
 describe("applyWeatherNeeds", () => {
     it("in rain adds the waterproof layer and swaps shoes for boots", () => {
         const rain = readWeather(weather(10, "Showers"));
@@ -113,6 +129,32 @@ describe("applyWeatherNeeds", () => {
         const cold = readWeather(weather(1, "Clear"));
         const look = applyWeatherNeeds([byId("oxford"), byId("chinos")], closet, cold);
         expect(look[0].category).toBe(ClothingCategory.Outerwear);
+    });
+
+    it("puts the raincoat on instead of another coat or jacket, never on top of one", () => {
+        const wind = readWeather(weather(12, "Cloudy", { windSpeed: 45 }));
+        const look = applyWeatherNeeds([byId("leather"), byId("tee"), byId("jeans")], closet, wind);
+        expect(look.map((c) => c.id)).toEqual(["raincoat", "tee", "jeans"]);
+        const withCoat = [...closet, piece("wool", ClothingCategory.Outerwear, "Wool Coat")];
+        const rain = readWeather(weather(10, "Rain"));
+        const rainLook = applyWeatherNeeds([withCoat.at(-1)!, byId("oxford"), byId("chinos")], withCoat, rain);
+        expect(rainLook.filter((c) => c.category === ClothingCategory.Outerwear).map((c) => c.id)).toEqual(["raincoat"]);
+    });
+
+    it("keeps a mid-layer (blazer, cardigan) under the raincoat", () => {
+        const blazer = piece("blazer", ClothingCategory.Outerwear, "Blazer");
+        const look = applyWeatherNeeds([blazer, byId("oxford"), byId("chinos")], [...closet, blazer], readWeather(weather(10, "Rain")));
+        expect(look.map((c) => c.id)).toContain("blazer");
+        expect(look.map((c) => c.id)).toContain("raincoat");
+    });
+
+    it("in snow wears the warm coat, not the rain jacket", () => {
+        const snow = readWeather(weather(-3, "Snow", { feelsLike: -7 }));
+        for (const rotate of [0, 1, 2]) {
+            const look = applyWeatherNeeds([byId("sweater"), byId("jeans")], closet, snow, rotate);
+            expect(look.map((c) => c.id)).toContain("puffer");
+            expect(look.map((c) => c.id)).not.toContain("raincoat");
+        }
     });
 
     it("leaves a look alone on a mild dry day or with no weather", () => {

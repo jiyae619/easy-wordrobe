@@ -2,7 +2,9 @@ import { ClothingCategory, type ClothingItem, type WeatherData } from '../../typ
 import {
     BAND_RULES,
     BOOT_TERMS,
+    COAT_TERMS,
     CONDITION_RULES,
+    WARM_COAT_TERMS,
     WEATHERPROOF_OUTER_TERMS,
     WINDY_KMH,
     type TemperatureBand,
@@ -93,22 +95,43 @@ export function itemWeatherFit(item: FitInput, conditions: WeatherConditions | n
 export const isWeatherproofOuter = (c: Pick<ClothingItem, 'category' | 'subcategory' | 'aiTags'>) =>
     c.category === ClothingCategory.Outerwear && matchesAny(itemText(c), WEATHERPROOF_OUTER_TERMS);
 
+/** A layer that keeps the weather off what is under it: a weatherproof one, or a warm coat in the cold or snow. */
+export const isShelter = (c: Pick<ClothingItem, 'category' | 'subcategory' | 'aiTags'>, conditions: WeatherConditions | null) =>
+    isWeatherproofOuter(c) || (!!conditions && (conditions.band === 'cold' || conditions.snow) && isWarmCoat(c));
+
 /** Outfit weather fit 0-1: the mean of its pieces' fit. A knit counts as covered when the outfit wears a weatherproof layer. */
 export function outfitWeatherFit(items: Array<Pick<ClothingItem, 'category' | 'subcategory' | 'aiTags'>>, conditions: WeatherConditions | null): number {
     if (items.length === 0) return 0.5;
-    const shell = items.some(isWeatherproofOuter);
+    const shell = items.some((c) => isShelter(c, conditions));
     return items.reduce((sum, item) => sum + itemWeatherFit(item, conditions, { shell }), 0) / items.length;
 }
+/** A warm coat (puffer, parka, wool coat...): what to wear in the cold, rain or not. */
+export const isWarmCoat = (c: Pick<ClothingItem, 'category' | 'subcategory' | 'aiTags'>) =>
+    c.category === ClothingCategory.Outerwear && matchesAny(itemText(c), WARM_COAT_TERMS);
+/** A coat or jacket, as opposed to a mid-layer (blazer, cardigan): a look wears one at most. */
+export const isCoat = (c: Pick<ClothingItem, 'category' | 'subcategory' | 'aiTags'>) =>
+    c.category === ClothingCategory.Outerwear && matchesAny(itemText(c), COAT_TERMS);
 const isBoot = (c: ClothingItem) => c.category === ClothingCategory.Shoes && matchesAny(itemText(c), BOOT_TERMS);
 
 /** What today's weather requires of every look, given the pieces available. */
 export interface WeatherNeeds {
     /** An outer layer on every look (cold, cool, rain, snow). */
     outer: boolean;
-    /** Weatherproof outer layers to use when it is wet or windy (best first); empty = none owned. */
+    /**
+     * Layers to use when it is wet or windy (best first); empty = none owned. Weatherproof ones
+     * (rain jacket, trench, shell), except in the cold, where warm coats come first when owned.
+     */
     weatherproofOuter: ClothingItem[];
     /** Boots to wear when it is wet or snowy (best first); empty = none owned. */
     boots: ClothingItem[];
+}
+
+function shelterLayers(candidates: ClothingItem[], conditions: WeatherConditions): ClothingItem[] {
+    if (conditions.band === 'cold' || conditions.snow) {
+        const warm = candidates.filter(isWarmCoat);
+        if (warm.length > 0) return warm;
+    }
+    return candidates.filter(isWeatherproofOuter);
 }
 
 export function weatherNeeds(candidates: ClothingItem[], conditions: WeatherConditions | null): WeatherNeeds {
@@ -117,14 +140,16 @@ export function weatherNeeds(candidates: ClothingItem[], conditions: WeatherCond
     const shelter = conditions.wet || conditions.windy;
     return {
         outer: conditions.band === 'cold' || conditions.band === 'cool' || conditions.wet,
-        weatherproofOuter: shelter ? candidates.filter(isWeatherproofOuter).sort(byFit) : [],
+        weatherproofOuter: shelter ? shelterLayers(candidates, conditions).sort(byFit) : [],
         boots: conditions.wet ? candidates.filter(isBoot).sort(byFit) : [],
     };
 }
 
 /**
  * Make a look meet today's weather, using only pieces from `candidates`:
- *  - wet or windy, with a weatherproof layer owned: the look wears one (added on top);
+ *  - wet or windy, with a weatherproof layer owned: the look wears one, replacing any other coat or
+ *    jacket (a raincoat never goes over a wool coat or a denim jacket); in the cold or snow a warm
+ *    coat is used when owned;
  *  - cold, cool or wet: the look has some outer layer (the warmest-fitting one) if any is owned;
  *  - wet, with boots owned: boots replace other shoes (or are added).
  * Composition stays valid: outer layers are optional on both outfit shapes, shoes are one at most.
@@ -136,8 +161,9 @@ export function applyWeatherNeeds(look: ClothingItem[], candidates: ClothingItem
     let result = [...look];
     const pick = (group: ClothingItem[]) => group[rotate % group.length];
 
-    if (needs.weatherproofOuter.length > 0 && !result.some(isWeatherproofOuter)) {
-        result = [pick(needs.weatherproofOuter), ...result];
+    const shelterIds = new Set(needs.weatherproofOuter.map((c) => c.id));
+    if (shelterIds.size > 0 && !result.some((c) => shelterIds.has(c.id))) {
+        result = [pick(needs.weatherproofOuter), ...result.filter((c) => !isCoat(c))];
     } else if (needs.outer && !result.some((c) => c.category === ClothingCategory.Outerwear)) {
         const outer = candidates
             .filter((c) => c.category === ClothingCategory.Outerwear && !result.includes(c))
@@ -162,7 +188,7 @@ export function weatherBrief(
     const lines = [`WEATHER NOW: ${Math.round(weather.temperature)}°C (feels like ${Math.round(conditions.feelsLikeC)}°C), ${weather.condition}${wind}.`];
     for (const rule of activeRules(conditions)) lines.push(`- ${rule.label}: ${rule.brief}`);
     if (needs.weatherproofOuter.length > 0) {
-        lines.push(`- Every outfit must include one of these weatherproof layers: ${JSON.stringify(alias(needs.weatherproofOuter.map((c) => c.id)))}.`);
+        lines.push(`- Every outfit must include one of these layers for the rain, snow or wind (and no other coat or jacket): ${JSON.stringify(alias(needs.weatherproofOuter.map((c) => c.id)))}.`);
     } else if (needs.outer) {
         lines.push('- Every outfit must include an outerwear piece if the closet has one.');
     }

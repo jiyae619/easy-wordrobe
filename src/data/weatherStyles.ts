@@ -70,8 +70,8 @@ export const BAND_RULES: Record<TemperatureBand, WeatherRule> = {
         keywords: {
             strong: ['jacket', 'trench', 'coat', 'cardigan', 'sweater', 'knit', 'boot'],
             good: ['jean', 'trouser', 'chino', 'sweatshirt', 'hoodie', 'fleece', 'blazer', 'shirt', 'flannel', 'loafer'],
-            poor: ['shorts', 'sandal', 'tank', 'cami', 'crop', 'linen', 'sundress', 'espadrille'],
-            avoid: ['flip flop', 'slide'],
+            poor: ['sandal', 'tank', 'cami', 'crop', 'linen', 'espadrille'],
+            avoid: ['shorts', 'bike short', 'sundress', 'flip flop', 'slide'],
         },
     },
     mild: {
@@ -90,8 +90,8 @@ export const BAND_RULES: Record<TemperatureBand, WeatherRule> = {
         keywords: {
             strong: ['linen', 'shorts', 'sundress', 'tank', 'cami', 'sandal', 'espadrille', 'short sleeve'],
             good: ['tshirt', 'tee', 'skirt', 'slip dress', 'polo', 'sneaker', 'shirt', 'blouse'],
-            poor: ['sweater', 'knit', 'cardigan', 'cashmere', 'boot', 'leather jacket', 'jean', 'legging', 'blazer', 'hoodie', 'sweatshirt', 'jacket', 'coat', 'trench'],
-            avoid: ['puffer', 'parka', 'down jacket', 'down coat', 'wool coat', 'fleece', 'thermal', 'snow boot', 'turtleneck'],
+            poor: ['knit', 'cardigan', 'boot', 'leather jacket', 'jean', 'legging', 'blazer', 'hoodie', 'sweatshirt', 'jacket', 'coat', 'trench'],
+            avoid: ['puffer', 'parka', 'down jacket', 'down coat', 'wool coat', 'fleece', 'thermal', 'snow boot', 'turtleneck', 'sweater', 'cashmere', 'cable knit', 'chunky knit', 'shearling', 'ankle boot', 'chelsea boot', 'combat boot', 'knee boot', 'knee high boot', 'tall boot', 'hiking boot', 'winter boot'],
         },
     },
 };
@@ -132,4 +132,8 @@ export const CONDITION_RULES: Record<'wet' | 'snow' | 'windy', WeatherRule> = {
 
 /** Outer layers that keep rain and wind out: the wet rule's "strong" outerwear terms. */
 export const WEATHERPROOF_OUTER_TERMS = ['raincoat', 'rain jacket', 'rain coat', 'mac', 'mackintosh', 'trench', 'waterproof', 'water resistant', 'shell', 'anorak', 'parka', 'windbreaker', 'gore tex'];
+/** Warm coats: in the cold they are the layer, and a raincoat does not go on top of them. */
+export const WARM_COAT_TERMS = ['puffer', 'parka', 'down jacket', 'down coat', 'wool coat', 'overcoat', 'peacoat', 'pea coat', 'shearling', 'duffle coat'];
+/** Coats and jackets: one per look. Mid-layers (blazer, cardigan, vest) can still go under a shell. */
+export const COAT_TERMS = ['coat', 'jacket', 'puffer', 'parka', 'anorak', 'windbreaker', 'shell', 'mac', 'mackintosh', 'trench'];
 export const BOOT_TERMS = ['boot', 'rain boot', 'snow boot', 'wellington', 'welly', 'gumboot'];

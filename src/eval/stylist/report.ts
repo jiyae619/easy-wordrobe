@@ -32,6 +32,7 @@ const SCORECARD: Array<[string, (s: EvalSummary) => string, string]> = [
     ['Avg mood match (0–100)', (s) => num(s.avgMoodMatch), 'Same score as the card on Today'],
     ['Anchored on a textbook piece', (s) => pct(s.anchorRate), ''],
     ['Outer layer with no top under it', (s) => pct(s.noTopRate), 'Lower is better'],
+    ['Two coats at once', (s) => pct(s.stackedCoatRate), 'Lower is better'],
     ['Looks held back by the closet', (s) => pct(s.closetGapRate), 'Not counted as failures'],
     ['Avg weather match (0–100)', (s) => num(s.avgWeatherMatch), ''],
     ['Looks with a piece wrong for the weather', (s) => pct(s.weatherBreakRate), 'Lower is better'],

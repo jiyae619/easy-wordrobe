@@ -2,7 +2,7 @@ import { ClothingCategory, type ClothingItem } from '../../types';
 import { getMoodStyle, type MoodStyle } from '../../data/moodStyles';
 import { getCurrentSeason, moodIdsForStyling, seasonForTemperature } from './agentOutputGuards';
 import { matchesAny, normalizeText } from './styleText';
-import { OFF_WEATHER_THRESHOLD, applyWeatherNeeds, isWeatherproofOuter, itemWeatherFit } from './weatherFit';
+import { OFF_WEATHER_THRESHOLD, applyWeatherNeeds, isShelter, itemWeatherFit } from './weatherFit';
 import type { WeatherConditions } from '../../data/weatherStyles';
 
 /**
@@ -84,7 +84,7 @@ export function selectMoodCandidates(
     const fit = new Map(clothes.map((c) => [c.id, itemMoodFit(c, moodId, style)]));
     // Knits are fine in the rain only under a weatherproof layer; one counts if it suits the mood
     // (it then reaches the Stylist, and applyWeatherNeeds puts it on every look).
-    const shell = clothes.some((c) => isWeatherproofOuter(c) && (fit.get(c.id) ?? 0) >= OFF_MOOD_THRESHOLD);
+    const shell = clothes.some((c) => isShelter(c, weather) && (fit.get(c.id) ?? 0) >= OFF_MOOD_THRESHOLD);
     const weatherFit = new Map(clothes.map((c) => [c.id, itemWeatherFit(c, weather, { shell })]));
     const combined = (c: ClothingItem) => 2 * (fit.get(c.id) ?? 0) + (weatherFit.get(c.id) ?? 0);
     const byFit = (a: ClothingItem, b: ClothingItem) => combined(b) - combined(a);
@@ -94,7 +94,9 @@ export function selectMoodCandidates(
 
     const topUp = (group: ClothingItem[], min: number) => {
         const have = group.filter((c) => keep.has(c.id)).length;
-        group.filter((c) => !keep.has(c.id)).sort(byFit).slice(0, Math.max(0, min - have)).forEach((c) => keep.add(c.id));
+        // Weather first: an off-mood tee beats a sweater at 30 °C.
+        const weatherOk = (c: ClothingItem) => ((weatherFit.get(c.id) ?? 0) >= OFF_WEATHER_THRESHOLD ? 1 : 0);
+        group.filter((c) => !keep.has(c.id)).sort((a, b) => weatherOk(b) - weatherOk(a) || byFit(a, b)).slice(0, Math.max(0, min - have)).forEach((c) => keep.add(c.id));
     };
     const bottoms = clothes.filter((c) => c.category === ClothingCategory.Bottoms);
     const dresses = clothes.filter((c) => c.category === ClothingCategory.Dresses);
@@ -102,6 +104,8 @@ export function selectMoodCandidates(
     const keptDresses = dresses.filter((c) => keep.has(c.id)).length;
     if (keptBottoms > 0 || keptDresses === 0) {
         topUp(clothes.filter(isTopLayer), 2);
+        // A layer needs a top under it, so keep at least one top.
+        topUp(clothes.filter((c) => c.category === ClothingCategory.Tops), 1);
         topUp(bottoms, 2);
     }
     if (keptBottoms === 0) topUp(dresses, 2);

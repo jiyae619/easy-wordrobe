@@ -130,8 +130,8 @@ Layer up: a jacket or coat over long sleeves, closed shoes.
 
 - Made for it (+0.30): `jacket`, `trench`, `coat`, `cardigan`, `sweater`, `knit`, `boot`
 - Works (+0.15): `jean`, `trouser`, `chino`, `sweatshirt`, `hoodie`, `fleece`, `blazer`, `shirt`, `flannel`, `loafer`
-- Mildly wrong (−0.15): `shorts`, `sandal`, `tank`, `cami`, `crop`, `linen`, `sundress`, `espadrille`
-- Breaks it, never sent (capped at 0.20): `flip flop`, `slide`
+- Mildly wrong (−0.15): `sandal`, `tank`, `cami`, `crop`, `linen`, `espadrille`
+- Breaks it, never sent (capped at 0.20): `shorts`, `bike short`, `sundress`, `flip flop`, `slide`
 
 ### Mild (feels 16 to 24 °C)
 
@@ -148,8 +148,8 @@ Keep it breathable: short sleeves, linen and cotton, shorts, skirts or light dre
 
 - Made for it (+0.30): `linen`, `shorts`, `sundress`, `tank`, `cami`, `sandal`, `espadrille`, `short sleeve`
 - Works (+0.15): `tshirt`, `tee`, `skirt`, `slip dress`, `polo`, `sneaker`, `shirt`, `blouse`
-- Mildly wrong (−0.15): `sweater`, `knit`, `cardigan`, `cashmere`, `boot`, `leather jacket`, `jean`, `legging`, `blazer`, `hoodie`, `sweatshirt`, `jacket`, `coat`, `trench`
-- Breaks it, never sent (capped at 0.20): `puffer`, `parka`, `down jacket`, `down coat`, `wool coat`, `fleece`, `thermal`, `snow boot`, `turtleneck`
+- Mildly wrong (−0.15): `knit`, `cardigan`, `boot`, `leather jacket`, `jean`, `legging`, `blazer`, `hoodie`, `sweatshirt`, `jacket`, `coat`, `trench`
+- Breaks it, never sent (capped at 0.20): `puffer`, `parka`, `down jacket`, `down coat`, `wool coat`, `fleece`, `thermal`, `snow boot`, `turtleneck`, `sweater`, `cashmere`, `cable knit`, `chunky knit`, `shearling`, `ankle boot`, `chelsea boot`, `combat boot`, `knee boot`, `knee high boot`, `tall boot`, `hiking boot`, `winter boot`
 
 ### Rain
 
@@ -187,13 +187,13 @@ Weather fit only. **Bold** = made for it, ~~struck~~ = kept out of outfits that 
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Blue Button Down Shirt | 0.65 | 0.65 | 0.50 | **0.80** | 0.65 | 0.65 |
 | White Crew Neck T-Shirt | 0.50 | 0.50 | 0.50 | **0.80** | 0.65 | 0.50 |
-| Cream Wool Knit Sweater | ~~0.20~~ | **0.80** | **0.80** | 0.50 | 0.35 | **0.80** |
+| Cream Wool Knit Sweater | ~~0.20~~ | **0.80** | **0.80** | 0.50 | ~~0.20~~ | **0.80** |
 | Pink Silk Blouse | ~~0.20~~ | ~~0.20~~ | 0.50 | **0.80** | 0.65 | 0.50 |
 | Blue Slim Jeans | 0.65 | 0.65 | 0.65 | 0.65 | 0.35 | 0.65 |
 | Beige Chinos | 0.65 | 0.65 | 0.50 | 0.65 | 0.50 | 0.65 |
 | Black Pleated Skirt | 0.50 | 0.50 | 0.50 | 0.65 | 0.65 | 0.50 |
 | Grey Joggers | 0.50 | 0.50 | 0.50 | 0.50 | 0.50 | 0.50 |
-| Beige Linen Shorts | ~~0.20~~ | ~~0.20~~ | ~~0.20~~ | 0.50 | **0.80** | 0.35 |
+| Beige Linen Shorts | ~~0.20~~ | ~~0.20~~ | ~~0.20~~ | 0.50 | **0.80** | ~~0.20~~ |
 | Blue Denim Jacket | 0.65 | 0.65 | 0.65 | **0.80** | 0.35 | **0.95** |
 | Navy Blazer | 0.65 | 0.65 | 0.50 | 0.50 | 0.35 | 0.65 |
 | Beige Cardigan | ~~0.20~~ | **0.80** | 0.65 | **0.80** | 0.35 | **0.80** |
@@ -202,9 +202,9 @@ Weather fit only. **Bold** = made for it, ~~struck~~ = kept out of outfits that 
 | Beige Trench Coat | **1.00** | **1.00** | **0.80** | **0.80** | 0.35 | **1.00** |
 | Black Puffer Jacket | **0.95** | **0.95** | **0.80** | 0.35 | ~~0.20~~ | **0.95** |
 | Olive Wrap Dress | 0.50 | 0.50 | 0.50 | 0.65 | 0.50 | 0.50 |
-| White Sundress | 0.35 | 0.35 | ~~0.20~~ | 0.50 | **0.80** | 0.35 |
+| White Sundress | ~~0.20~~ | ~~0.20~~ | ~~0.20~~ | 0.50 | **0.80** | ~~0.20~~ |
 | White Sneakers | 0.35 | 0.35 | 0.35 | 0.65 | 0.65 | 0.50 |
 | Brown Suede Loafers | ~~0.20~~ | ~~0.20~~ | 0.50 | 0.65 | 0.50 | 0.65 |
-| Black Ankle Boots | **0.95** | **0.95** | **0.80** | 0.50 | 0.35 | **0.80** |
+| Black Ankle Boots | **0.95** | **0.95** | **0.80** | 0.50 | ~~0.20~~ | **0.80** |
 | Black Rain Boots | **1.00** | **1.00** | **0.80** | 0.50 | 0.35 | **0.80** |
 | Brown Strappy Sandals | ~~0.20~~ | ~~0.20~~ | ~~0.20~~ | 0.50 | **0.80** | 0.35 |
