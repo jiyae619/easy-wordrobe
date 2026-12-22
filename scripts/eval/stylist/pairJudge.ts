@@ -17,13 +17,20 @@ import {
     PAIRWISE_VERSION, buildPairPrompt, combineOrders, needsEscalation, parsePairAnswer,
     type Pair, type PairVerdict, type RawPairAnswer,
 } from '../../../src/eval/stylist/pairwise';
+import { Budget, BudgetExceeded } from './budget';
 
 export interface PairJudgeOptions {
     cheapModel: string;
     strongModel: string;
     outDir: string;
     log: (line: string) => void;
+    budget: Budget;
 }
+
+/** The judge answers one line of JSON; the rest of this cap is room for low-effort thinking. */
+const JUDGE_MAX_TOKENS = 800;
+/** Generous ceiling on one judge prompt (text plus two collages), used to reserve budget. */
+const JUDGE_MAX_INPUT = 3000;
 
 export interface JudgeUsage {
     calls: number;
@@ -79,7 +86,7 @@ export async function judgePairs(
     pairs: Pair[],
     casesById: Map<string, StylistEvalCase>,
     opts: PairJudgeOptions,
-): Promise<{ verdicts: Map<string, PairVerdict>; usage: JudgeUsage }> {
+): Promise<{ verdicts: Map<string, PairVerdict>; usage: JudgeUsage; stoppedByBudget: boolean }> {
     const client = new Anthropic();
     const usage: JudgeUsage = { calls: 0, inputTokens: 0, outputTokens: 0, byModel: {} };
     const cacheFile = path.join(opts.outDir, 'pair-verdicts.json');
@@ -101,10 +108,12 @@ export async function judgePairs(
         const image = (ids: string[]): Anthropic.ImageBlockParam => ({
             type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: collages.get(lookId(ids))! },
         });
+        const reserved = opts.budget.reserve(model, JUDGE_MAX_INPUT, JUDGE_MAX_TOKENS);
+        let recorded = false;
         try {
             const res = await client.messages.create({
                 model,
-                max_tokens: 2000,
+                max_tokens: JUDGE_MAX_TOKENS,
                 output_config: { effort: 'low' },
                 messages: [{
                     role: 'user',
@@ -115,6 +124,8 @@ export async function judgePairs(
                     ],
                 }],
             });
+            opts.budget.record(model, reserved, res.usage.input_tokens, res.usage.output_tokens);
+            recorded = true;
             usage.calls += 1;
             usage.inputTokens += res.usage.input_tokens;
             usage.outputTokens += res.usage.output_tokens;
@@ -122,7 +133,10 @@ export async function judgePairs(
             m.calls += 1;
             m.inputTokens += res.usage.input_tokens;
             m.outputTokens += res.usage.output_tokens;
-            if (res.stop_reason === 'refusal') return null;
+            if (res.stop_reason === 'refusal' || res.stop_reason === 'max_tokens') {
+                opts.log(`judge stopped early (${res.stop_reason}, ${model}, ${c.id})`);
+                return null;
+            }
             const text = res.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
             const json = text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1);
             return parsePairAnswer(JSON.parse(json));
@@ -130,6 +144,8 @@ export async function judgePairs(
             if (e instanceof Anthropic.AuthenticationError) throw e;
             opts.log(`judge call failed (${model}, ${c.id}): ${(e as Error).message.slice(0, 200)}`);
             return null;
+        } finally {
+            if (!recorded) opts.budget.record(model, reserved, 0, 0);
         }
     }
 
@@ -139,21 +155,31 @@ export async function judgePairs(
         return aiFirst && rulesFirst ? combineOrders(aiFirst, rulesFirst) : null;
     }
 
+    const notJudged: PairVerdict = { winner: 'tie', reason: null, decidedBy: 'not judged', consistent: null };
     const verdicts = new Map<string, PairVerdict>();
+    let stoppedByBudget = false;
     for (const p of pairs) {
         const cached = cache[cacheKey(p)];
         if (cached) { verdicts.set(p.key, { ...cached, decidedBy: 'cache' }); continue; }
-        const cheap = await bothOrders(opts.cheapModel, p);
-        if (!cheap) { verdicts.set(p.key, { winner: 'tie', reason: null, decidedBy: 'not judged', consistent: null }); continue; }
-        let verdict: PairVerdict = { winner: cheap.winner, reason: cheap.reason, decidedBy: 'cheap judge', consistent: cheap.consistent, model: opts.cheapModel };
-        if (needsEscalation(cheap)) {
-            const strong = await bothOrders(opts.strongModel, p);
-            if (strong) verdict = { winner: strong.winner, reason: strong.reason, decidedBy: 'strong judge', consistent: cheap.consistent, model: opts.strongModel };
+        if (stoppedByBudget) { verdicts.set(p.key, notJudged); continue; }
+        try {
+            const cheap = await bothOrders(opts.cheapModel, p);
+            if (!cheap) { verdicts.set(p.key, notJudged); continue; }
+            let verdict: PairVerdict = { winner: cheap.winner, reason: cheap.reason, decidedBy: 'cheap judge', consistent: cheap.consistent, model: opts.cheapModel };
+            if (needsEscalation(cheap)) {
+                const strong = await bothOrders(opts.strongModel, p);
+                if (strong) verdict = { winner: strong.winner, reason: strong.reason, decidedBy: 'strong judge', consistent: cheap.consistent, model: opts.strongModel };
+            }
+            verdicts.set(p.key, verdict);
+            cache[cacheKey(p)] = verdict;
+            opts.log(`${p.caseId} #${p.position + 1}: ${verdict.winner} (${verdict.decidedBy})`);
+        } catch (e) {
+            if (!(e instanceof BudgetExceeded)) throw e;
+            opts.log(`budget: ${e.message}; the remaining pairs are left unjudged`);
+            stoppedByBudget = true;
+            verdicts.set(p.key, notJudged);
         }
-        verdicts.set(p.key, verdict);
-        cache[cacheKey(p)] = verdict;
-        opts.log(`${p.caseId} #${p.position + 1}: ${verdict.winner} (${verdict.decidedBy})`);
     }
     await fs.writeFile(cacheFile, JSON.stringify(cache, null, 2));
-    return { verdicts, usage };
+    return { verdicts, usage, stoppedByBudget };
 }

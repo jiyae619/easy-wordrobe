@@ -11,6 +11,7 @@
  *   EVAL_PAIR_LIMIT=30                         most pairs sent to the judge (fixed sample, stable across runs)
  *   EVAL_JUDGE_MODEL=claude-haiku-5-5          cheap judge for every pair
  *   EVAL_JUDGE_STRONG_MODEL=claude-sonnet-5-5  judge for pairs the cheap one is unsure of
+ *   EVAL_MAX_USD=1                             spend cap per provider (Gemini, Anthropic); calls that might cross it are not made
  *   EVAL_HUMAN_PAIRS=a.json,b.json             people's picks from out/pairs.html, for judge agreement
  *   EVAL_GEMINI_MODEL=gemini-3.5-flash-lite    model for the stylist and the 1-5 judge
  *   EVAL_DATE=2026-04-15                       "today" for season logic (default fixed, so runs compare)
@@ -24,12 +25,16 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { describe, it, vi } from 'vitest';
+import { Budget, capFromEnv } from './budget';
 
 for (const file of ['.env.local', '.env']) {
     try { process.loadEnvFile(path.resolve(file)); } catch { /* optional */ }
 }
 const KEY = process.env.GEMINI_API_KEY;
 const MODEL = process.env.EVAL_GEMINI_MODEL || 'gemini-3.5-flash-lite';
+/** Separate caps per provider, EVAL_MAX_USD each (default $1). */
+const geminiBudget = new Budget('Gemini', capFromEnv());
+const claudeBudget = new Budget('Anthropic', capFromEnv());
 
 async function callGemini(prompt: string, temperature: number, maxTokens: number, timeoutMs: number): Promise<string> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
@@ -40,6 +45,9 @@ async function callGemini(prompt: string, temperature: number, maxTokens: number
     for (let attempt = 0; attempt < 2; attempt += 1) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), timeoutMs);
+        // Worst case: one token per 2 characters of prompt, and the full output cap.
+        const reserved = geminiBudget.reserve(MODEL, Math.ceil(prompt.length / 2), maxTokens);
+        let recorded = false;
         try {
             const res = await fetch(url, {
                 method: 'POST',
@@ -53,10 +61,20 @@ async function callGemini(prompt: string, temperature: number, maxTokens: number
                 if (res.status === 400 && /thinking/i.test(text)) { delete (body.generationConfig as Record<string, unknown>).thinkingConfig; continue; }
                 throw new Error(`Gemini ${res.status}: ${text.slice(0, 300)}`);
             }
-            const json = await res.json() as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
+            const json = await res.json() as {
+                candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+                usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
+            };
+            const u = json.usageMetadata ?? {};
+            // No usage reported: charge the worst case rather than nothing.
+            const known = u.promptTokenCount !== undefined;
+            geminiBudget.record(MODEL, reserved, known ? u.promptTokenCount! : Math.ceil(prompt.length / 2),
+                known ? (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0) : maxTokens);
+            recorded = true;
             return (json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('\n').trim();
         } finally {
             clearTimeout(timer);
+            if (!recorded) geminiBudget.record(MODEL, reserved, 0, 0);
         }
     }
     throw new Error('Gemini: no answer after retry');
@@ -168,8 +186,8 @@ describe('stylist eval', () => {
             const all = buildPairs(aiRun.batches, runs[0].batches);
             const sample = samplePairs(all, Math.max(1, Number(process.env.EVAL_PAIR_LIMIT) || 30));
             process.stdout.write(`[stylist eval] Head to head: ${all.length} pairs, ${all.filter((p) => p.codeWinner).length} settled by code, ${sample.length} to the judge (${cheapModel} → ${strongModel})\n`);
-            const { verdicts, usage } = await judgePairs(sample, new Map(cases.map((c) => [c.id, c])), {
-                cheapModel, strongModel, outDir: path.resolve('scripts/eval/stylist/out'),
+            const { verdicts, usage, stoppedByBudget } = await judgePairs(sample, new Map(cases.map((c) => [c.id, c])), {
+                cheapModel, strongModel, outDir: path.resolve('scripts/eval/stylist/out'), budget: claudeBudget,
                 log: (line) => process.stdout.write(`[stylist eval]   ${line}\n`),
             });
             const pairs = all.map((p) => ({
@@ -178,13 +196,8 @@ describe('stylist eval', () => {
                     ? { winner: p.codeWinner, reason: null, decidedBy: 'code' as const, consistent: null }
                     : verdicts.get(p.key) ?? { winner: 'tie' as const, reason: null, decidedBy: 'not judged' as const, consistent: null }),
             }));
-            // List prices per million tokens (input, output); unknown models get no estimate.
-            const PRICES: Record<string, [number, number]> = { 'claude-haiku-5-5': [0.1, 0.5], 'claude-sonnet-5-5': [2, 10], 'claude-opus-5-5': [4, 20] };
-            const priced = Object.entries(usage.byModel).every(([m]) => PRICES[m]);
-            const estimatedUsd = priced
-                ? Object.entries(usage.byModel).reduce((sum, [m, u]) => sum + (u.inputTokens * PRICES[m][0] + u.outputTokens * PRICES[m][1]) / 1e6, 0)
-                : null;
-            pairwise = { cheapModel, strongModel, pairs, summary: summarizePairs(pairs), usage: { calls: usage.calls, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, estimatedUsd } };
+            pairwise = { cheapModel, strongModel, pairs, summary: summarizePairs(pairs), usage: { calls: usage.calls, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, estimatedUsd: claudeBudget.spentUsd } };
+            if (stoppedByBudget) process.stdout.write(`[stylist eval] WARNING: Anthropic spend cap reached; some pairs were not judged.\n`);
         } else if (process.env.EVAL_PAIRWISE === '1') {
             process.stdout.write('[stylist eval] Head to head skipped: it needs the AI run (GEMINI_API_KEY).\n');
         }
@@ -204,6 +217,7 @@ describe('stylist eval', () => {
             Model: KEY ? `\`${MODEL}\`` : 'not run (no GEMINI_API_KEY)',
             Judge: KEY && process.env.EVAL_JUDGE === '1' ? `\`${JUDGE_VERSION}\` on \`${MODEL}\`` : 'off',
             'Head to head': pairwise ? `\`${PAIRWISE_VERSION}\`, ${pairwise.cheapModel} → ${pairwise.strongModel}` : 'off',
+            'Spend (list prices)': `Gemini $${geminiBudget.spentUsd.toFixed(4)} in ${geminiBudget.calls} calls${geminiBudget.skipped ? `, ${geminiBudget.skipped} calls skipped by the cap` : ''} · Anthropic $${claudeBudget.spentUsd.toFixed(4)} in ${claudeBudget.calls} calls${claudeBudget.skipped ? `, ${claudeBudget.skipped} calls skipped by the cap` : ''} · cap $${capFromEnv().toFixed(2)} each`,
             'Human ratings': human.length > 0 ? `${human.length} looks` : 'none',
             'Season date': evalDate,
             'Git commit': `\`${commit}\` · StylistAgent.ts sha256 \`${createHash('sha256').update(stylistSrc).digest('hex').slice(0, 12)}\``,

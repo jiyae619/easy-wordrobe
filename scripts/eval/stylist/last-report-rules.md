@@ -4,10 +4,11 @@
 - Model: not run (no GEMINI_API_KEY)
 - Judge: off
 - Head to head: off
+- Spend (list prices): Gemini $0.0000 in 0 calls · Anthropic $0.0000 in 0 calls · cap $1.00 each
 - Human ratings: none
 - Season date: 2026-04-15
-- Git commit: `4bc92f6` · StylistAgent.ts sha256 `e6fc2ec3c640`
-- Run at: 2026-12-15T22:50:22Z
+- Git commit: `c119a3a` · StylistAgent.ts sha256 `e6fc2ec3c640`
+- Run at: 2026-12-22T04:46:26Z
 
 ## Scorecard
 
@@ -32,7 +33,7 @@
 | "Wear more" piece used | 100.0% | Cases with a priority piece |
 | Skipped pieces kept to ≤1 | 100.0% | Cases with skipped pieces |
 | Copy follows the rules | — | ≤20 words, ≤2 sentences, no dash, names a color |
-| Avg latency (ms) | 0 |  |
+| Avg latency (ms) | 1 |  |
 
 Cases: 102 · looks per source: rules 302
 
