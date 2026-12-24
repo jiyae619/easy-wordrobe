@@ -2,10 +2,10 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import { REQUIRED_FIREBASE_ENV_VARS } from './firebaseEnvCheck';
+import { getFirebaseEnvMissingKeys } from './firebaseEnvCheck';
 
 function getFirebaseConfig() {
-    const missing = REQUIRED_FIREBASE_ENV_VARS.filter((key) => !import.meta.env[key]);
+    const missing = getFirebaseEnvMissingKeys();
     if (missing.length > 0) {
         throw new Error(
             `Missing required Firebase env vars: ${missing.join(', ')}. ` +
