@@ -61,8 +61,8 @@ export const OutfitHistory: React.FC = () => {
         try {
             const weather = getCachedWeather() ?? record.weather;
             // Re-wear only the items that still exist in the wardrobe.
-            const saved = await logOutfitWear(items.map((i) => i.id), record.mood, weather);
-            if (saved) {
+            const saved = logOutfitWear(items.map((i) => i.id), record.mood, weather);
+            if (saved.status === 'saved' && await saved.done) {
                 setRewornId(record.id);
                 window.setTimeout(() => setRewornId(null), 2000);
             }
@@ -100,7 +100,7 @@ export const OutfitHistory: React.FC = () => {
                         <button
                             onClick={() => handleWearAgain(record, items)}
                             disabled={pendingId === record.id || todayKeys.has(outfitKey(items.map((i) => i.id)))}
-                            className="flex items-center gap-1 px-3 py-1.5 bg-paper border-[1.5px] border-ink text-ink text-xs font-bold rounded-full transition-colors active:scale-[0.97] disabled:opacity-50 flex-shrink-0"
+                            className="flex items-center gap-1 h-10 px-3 bg-paper border-[1.5px] border-ink text-ink text-xs font-bold rounded-full transition-colors active:scale-[0.97] disabled:opacity-50 flex-shrink-0"
                         >
                             {rewornId === record.id ? (
                                 <><Check className="w-3 h-3" /> Logged</>

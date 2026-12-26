@@ -196,7 +196,7 @@ export const StarterPickerOverlay: React.FC = () => {
                             {segments.map((seg) => (
                                 <div key={seg.category} className="h-1.5 rounded-full bg-ink/5 overflow-hidden" style={{ flexGrow: seg.count }}>
                                     <div
-                                        className="h-full bg-ink transition-all duration-300"
+                                        className="h-full bg-ink transition-[width] duration-300"
                                         style={{ width: `${Math.round((answeredInSegment(seg) / seg.count) * 100)}%` }}
                                     />
                                 </div>
@@ -214,7 +214,7 @@ export const StarterPickerOverlay: React.FC = () => {
                             {idx + 1 < deck.length && <div className="absolute inset-0 translate-y-1.5 scale-[0.96] rounded-2xl bg-white border border-ink/10 shadow-sm" />}
 
                             <div
-                                className={`relative rounded-2xl border border-ink/10 bg-white shadow-md overflow-hidden transition-all duration-200 motion-reduce:transition-none ${
+                                className={`relative rounded-2xl border border-ink/10 bg-white shadow-md overflow-hidden transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 motion-reduce:transition-none ${
                                     leaving === 'yes' ? 'translate-x-[120%] rotate-12 opacity-0' :
                                     leaving === 'no' ? '-translate-x-[120%] -rotate-12 opacity-0' : ''
                                 }`}

@@ -40,9 +40,10 @@ async function verifyFirestore(uid: string): Promise<{ ok: boolean; code?: strin
 
 async function verifyStorage(uid: string): Promise<{ ok: boolean; code?: string; message?: string }> {
   const testId = `verify-${Date.now()}`;
-  const testRef = ref(storage, `wardrobe/${uid}/${testId}.txt`);
+  const testRef = ref(storage, `wardrobe/${uid}/${testId}.jpg`);
   try {
-    await uploadString(testRef, 'verification', 'raw');
+    // Storage rules accept images only: a bare JPEG start/end marker is enough.
+        await uploadString(testRef, '/9j/2Q==', 'base64', { contentType: 'image/jpeg' });
     await getDownloadURL(testRef); // verify read works
     await deleteObject(testRef);
     return { ok: true };

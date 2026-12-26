@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
 import { authService } from '../services/authService';
 import { prodDiag } from '../utils/productionDiagnostics';
+import { waitForPendingWrites } from 'firebase/firestore';
+import { db } from '../services/firebaseConfig';
+import { clearLocalData } from '../services/localData';
+import { WRITE_ACK_MS } from '../utils/queuedWrite';
 import type { AuthUser, AuthContextType } from '../types/auth';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -28,9 +32,9 @@ function getAuthErrorMessage(code: string): string {
         case 'auth/popup-blocked':
             return 'Your browser blocked the Google sign in window. Allow pop-ups for this site and try again.';
         case 'auth/unauthorized-domain':
-            return `Google sign in isn’t enabled for ${window.location.hostname} yet. Add it under Firebase Auth → Settings → Authorized domains.`;
+            return 'Google sign in isn’t available on this site. Use email and password instead.';
         case 'auth/operation-not-allowed':
-            return 'Google sign in is turned off for this app. Enable it under Firebase Auth → Sign-in method.';
+            return 'That sign in option isn’t available right now.';
         case 'auth/network-request-failed':
             return 'Can’t reach the internet. Check your connection.';
         default:
@@ -116,7 +120,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const logout = async () => {
         setError(null);
         try {
+            // Signing out wipes the cache, so give unsynced changes a chance to leave first.
+            const synced = await Promise.race([
+                waitForPendingWrites(db).then(() => true),
+                new Promise<boolean>((resolve) => setTimeout(() => resolve(false), WRITE_ACK_MS)),
+            ]);
+            if (!synced && !window.confirm('Some changes haven’t synced yet. Sign out anyway and lose them?')) return;
             await authService.signOut();
+            await clearLocalData();
+            window.location.reload();
         } catch (err: any) {
             setError(reportAuthError(err));
         }

@@ -102,7 +102,7 @@ const Today: React.FC = () => {
                         type="button"
                         onClick={() => setShowWeather((v) => !v)}
                         aria-expanded={showWeather}
-                        className="inline-flex flex-wrap items-center gap-1 text-left hover:text-ink"
+                        className="inline-flex flex-wrap items-center gap-1 min-h-10 text-left hover:text-ink"
                     >
                         {format(new Date(), 'EEE d MMM')} ·
                         <WeatherIcon condition={weather?.condition} />
@@ -135,7 +135,7 @@ const Today: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => window.dispatchEvent(new CustomEvent('open-settings'))}
-                                className="mt-2 text-[11px] font-semibold text-ink"
+                                className="mt-2 min-h-10 text-xs font-semibold text-ink"
                             >
                                 Location is off, so there's no weather. Set your city for local weather.
                             </button>

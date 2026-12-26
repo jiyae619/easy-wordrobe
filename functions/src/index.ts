@@ -3,7 +3,7 @@
  *
  * A thin, authenticated forwarder that keeps the Gemini API key OFF the client.
  * The browser sends a Firebase ID token (not an API key); this function verifies it,
- * enforces a per-user rate limit, and forwards the request to the upstream model with the
+ * enforces per-user and global usage limits, and forwards the request to the upstream model with the
  * real key held server-side in Secret Manager. Response bodies are passed straight back so
  * all parsing stays on the client — this stays a dumb, auditable proxy.
  */
@@ -12,7 +12,17 @@ import { defineInt, defineSecret, defineString } from "firebase-functions/params
 import * as logger from "firebase-functions/logger";
 import { initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore } from "firebase-admin/firestore";
+
+import {
+  DEFAULT_MODEL,
+  MAX_REQUEST_BYTES,
+  checkLimits,
+  sanitizePayload,
+  utcDay,
+  type LimitResult,
+  type UserUsage,
+} from "./limits";
 
 initializeApp();
 
@@ -25,13 +35,14 @@ const GEMINI_API_KEY = defineSecret("GEMINI_API_KEY");
 const ALLOWED_ORIGINS = defineString("ALLOWED_ORIGINS", { default: "*" });
 // Max AI calls per user per rolling minute — a guardrail against runaway loops / abuse.
 const RATE_LIMIT_PER_MIN = defineString("RATE_LIMIT_PER_MIN", { default: "30" });
+// Comma-separated models the client may ask for. Add one here before changing VITE_GEMINI_MODEL.
+const ALLOWED_MODELS = defineString("GEMINI_ALLOWED_MODELS", { default: DEFAULT_MODEL });
 // Warm instances kept ready. 0 = scale to zero (every first call after ~15 idle minutes pays a
 // cold start of roughly 1-4s before the model even starts). 1 removes that for ~$10/month at
 // 1 vCPU / 512MiB idle pricing. Set AI_PROXY_MIN_INSTANCES=1 in functions/.env to opt in.
 const MIN_INSTANCES = defineInt("AI_PROXY_MIN_INSTANCES", { default: 0 });
 
 const UPSTREAM_TIMEOUT_MS = 30_000;
-const RATE_WINDOW_MS = 60_000;
 
 function resolveAllowedOrigin(requestOrigin: string | undefined): string {
   const configured = ALLOWED_ORIGINS.value().split(",").map((o) => o.trim()).filter(Boolean);
@@ -41,31 +52,41 @@ function resolveAllowedOrigin(requestOrigin: string | undefined): string {
 }
 
 /**
- * Fixed-window per-user rate limit backed by Firestore (durable across function instances).
- * Returns true if the call is allowed. Fails OPEN on a transient Firestore error so a rare
- * outage doesn't lock out legitimate signed-in users — the error is logged for visibility.
+ * Per-user (minute + day) and global (day) call limits, backed by Firestore so they hold across
+ * instances. Both collections are outside users/{uid}, so firestore.rules denies clients.
+ * Fails CLOSED: if usage cannot be counted, no paid call is made.
  */
-async function isWithinRateLimit(uid: string): Promise<boolean> {
+async function consumeQuota(uid: string): Promise<LimitResult["blocked"] | "unavailable"> {
   const limit = Number.parseInt(RATE_LIMIT_PER_MIN.value(), 10) || 30;
-  const ref = getFirestore().collection("aiRateLimits").doc(uid);
   const now = Date.now();
+  const db = getFirestore();
+  const userRef = db.collection("aiRateLimits").doc(uid);
+  const globalRef = db.collection("aiUsage").doc(utcDay(now));
   try {
-    return await getFirestore().runTransaction(async (tx) => {
-      const snap = await tx.get(ref);
-      const data = snap.data() as { windowStart?: number; count?: number } | undefined;
-      if (!data || now - (data.windowStart ?? 0) >= RATE_WINDOW_MS) {
-        tx.set(ref, { windowStart: now, count: 1 });
-        return true;
-      }
-      if ((data.count ?? 0) >= limit) return false;
-      tx.update(ref, { count: FieldValue.increment(1) });
-      return true;
+    return await db.runTransaction(async (tx) => {
+      const [userSnap, globalSnap] = await tx.getAll(userRef, globalRef);
+      const result = checkLimits(
+        userSnap.data() as UserUsage | undefined,
+        (globalSnap.data()?.count as number | undefined) ?? 0,
+        now,
+        limit,
+      );
+      if (result.blocked) return result.blocked;
+      tx.set(userRef, result.user);
+      tx.set(globalRef, { count: result.globalCount });
+      return null;
     });
   } catch (err) {
-    logger.error("Rate-limit check failed; failing open", { uid, err });
-    return true;
+    logger.error("Rate-limit check failed; failing closed", { uid, err });
+    return "unavailable";
   }
 }
+
+const LIMIT_MESSAGES = {
+  minute: "Rate limit exceeded. Please slow down and try again.",
+  day: "Daily AI limit reached. Please try again tomorrow.",
+  global: "The AI service has reached its daily limit. Please try again tomorrow.",
+};
 
 async function forward(
   url: string,
@@ -127,33 +148,52 @@ export const aiProxy = onRequest(
       return;
     }
 
-    // --- 2. Per-user rate limit ---
-    if (!(await isWithinRateLimit(uid))) {
-      res.status(429).json({ error: "Rate limit exceeded. Please slow down and try again." });
+    // --- 2. Validate size, target, model and payload (rejected requests use no quota) ---
+    if ((req.rawBody?.length ?? 0) > MAX_REQUEST_BYTES) {
+      res.status(413).json({ error: "Request is too large" });
+      return;
+    }
+    const body = (req.body ?? {}) as { target?: string; payload?: unknown; model?: string };
+    if (body.target !== "gemini") {
+      res.status(400).json({ error: "Unknown target. Expected 'gemini'." });
+      return;
+    }
+    const model = typeof body.model === "string" && body.model ? body.model : DEFAULT_MODEL;
+    if (!ALLOWED_MODELS.value().split(",").map((m) => m.trim()).includes(model)) {
+      res.status(400).json({ error: "Model not allowed" });
+      return;
+    }
+    const payload = sanitizePayload(body.payload);
+    if (!payload) {
+      res.status(400).json({ error: "Invalid payload" });
       return;
     }
 
-    // --- 3. Route + forward to the upstream model ---
-    const body = (req.body ?? {}) as { target?: string; payload?: unknown; model?: string };
+    // --- 3. Usage limits ---
+    const blocked = await consumeQuota(uid);
+    if (blocked === "unavailable") {
+      res.status(503).json({ error: "AI service is temporarily unavailable. Please try again." });
+      return;
+    }
+    if (blocked) {
+      res.status(429).json({ error: LIMIT_MESSAGES[blocked] });
+      return;
+    }
+
+    // --- 4. Forward to the upstream model ---
     try {
-      if (body.target === "gemini") {
-        const key = GEMINI_API_KEY.value();
-        if (!key) {
-          res.status(502).json({ error: "Gemini is not configured on the server" });
-          return;
-        }
-        const model = typeof body.model === "string" && body.model ? body.model : "gemini-3.5-flash-lite";
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const upstream = await forward(
-          url,
-          { "Content-Type": "application/json", "x-goog-api-key": key },
-          JSON.stringify(body.payload ?? {}),
-        );
-        res.status(upstream.status).type("application/json").send(upstream.text);
+      const key = GEMINI_API_KEY.value();
+      if (!key) {
+        res.status(502).json({ error: "Gemini is not configured on the server" });
         return;
       }
-
-      res.status(400).json({ error: "Unknown target. Expected 'gemini'." });
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const upstream = await forward(
+        url,
+        { "Content-Type": "application/json", "x-goog-api-key": key },
+        JSON.stringify(payload),
+      );
+      res.status(upstream.status).type("application/json").send(upstream.text);
     } catch (err) {
       const timedOut = err instanceof DOMException && err.name === "AbortError";
       logger.error("Upstream forward failed", { target: body.target, timedOut, err });

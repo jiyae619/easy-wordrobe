@@ -12,9 +12,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@aws-sdk/client-bedrock-runtime": "^3.990.0",
-    "@aws-sdk/client-dynamodb": "^3.990.0",
-    "@aws-sdk/lib-dynamodb": "^3.990.0",
     "@tailwindcss/postcss": "^4.1.18",
     "axios": "^1.13.5",
     "date-fns": "^4.1.0",
@@ -42,6 +39,7 @@
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",
     "vite": "^7.3.1",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^4.1.5"
   }
 }

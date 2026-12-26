@@ -12,7 +12,7 @@ import {
 } from 'firebase/auth';
 import { auth } from './firebaseConfig';
 
-const googleProvider = new GoogleAuthProvider();
+export const googleProvider = new GoogleAuthProvider();
 
 export const authService = {
     /**

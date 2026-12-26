@@ -50,7 +50,7 @@ export const StreakCard: React.FC = () => {
                             <span className="font-bold text-ink">{rotation.worn}/{rotation.total} pieces</span>
                         </div>
                         <div className="h-1.5 rounded-full bg-ink/10 overflow-hidden mt-2">
-                            <div className="h-full bg-ink transition-all duration-300" style={{ width: `${rotation.percent}%` }} />
+                            <div className="h-full bg-ink transition-[width] duration-300" style={{ width: `${rotation.percent}%` }} />
                         </div>
                     </div>
                 )}

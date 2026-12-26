@@ -107,9 +107,11 @@ export const WeeklyOutfitTimeline: React.FC = () => {
         setSaving(true);
         // Midday on that day, so time zones never tip it into the next or previous date.
         const when = new Date(openDay.getFullYear(), openDay.getMonth(), openDay.getDate(), 12);
-        await logOutfitWear(pick.items.map((i) => i.id), pick.record.mood, null, day?.isToday ? undefined : when);
+        const saved = logOutfitWear(pick.items.map((i) => i.id), pick.record.mood, null, day?.isToday ? undefined : when);
+        // A refused save keeps the pick selected, so the same button retries it.
+        const ok = saved.status !== 'saved' || await saved.done;
         setSaving(false);
-        setPickKey(null);
+        if (ok) setPickKey(null);
     };
 
     const buildOnRails = () => {
@@ -126,7 +128,7 @@ export const WeeklyOutfitTimeline: React.FC = () => {
                 <button
                     type="button"
                     onClick={() => batchInput.current?.click()}
-                    className="h-8 px-3 rounded-full border-[1.5px] border-ink text-[11px] font-bold inline-flex items-center gap-1.5"
+                    className="h-10 px-3 rounded-full border-[1.5px] border-ink text-[11px] font-bold inline-flex items-center gap-1.5"
                 >
                     <Camera className="w-3.5 h-3.5" /> From photos
                 </button>
@@ -215,7 +217,7 @@ export const WeeklyOutfitTimeline: React.FC = () => {
                         <div className="flex-1 overflow-y-auto px-5 pb-5 space-y-4">
                             {day.dayOutfits.length > 0 && (
                                 <div className="space-y-2">
-                                    <p className="text-[10px] font-bold text-ink/45 uppercase tracking-wider">Worn</p>
+                                    <p className="text-[10px] font-bold text-ink/65 uppercase tracking-wider">Worn</p>
                                     {day.dayOutfits.map((o) => {
                                         const items = o.outfitItems.map((id) => byId.get(id)).filter((i): i is ClothingItem => Boolean(i));
                                         return (
@@ -229,7 +231,7 @@ export const WeeklyOutfitTimeline: React.FC = () => {
                             )}
 
                             <div className="space-y-2">
-                                <p className="text-[10px] font-bold text-ink/45 uppercase tracking-wider">
+                                <p className="text-[10px] font-bold text-ink/65 uppercase tracking-wider">
                                     {day.dayOutfits.length > 0 ? 'Wore something else too?' : day.isToday ? 'Log today’s outfit' : 'Forgot to log it? Add it now'}
                                 </p>
                                 {recentLooks.map((l) => {

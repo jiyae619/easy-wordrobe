@@ -2,11 +2,10 @@ import { BrowserRouter as Router, Routes, Route, Link, Navigate, useLocation } f
 import { Sparkles, Shirt, Plus, BarChart2 } from 'lucide-react';
 import { WardrobeProvider } from './context/WardrobeContext';
 import { AuthProvider } from './context/AuthContext';
-import { useState, useEffect, type ComponentType } from 'react';
+import { useState, useEffect, lazy, Suspense, type ComponentType } from 'react';
+import ErrorBoundary from './components/common/ErrorBoundary';
 // Import pages
 import Today from './pages/Today';
-import Wardrobe from './pages/Wardrobe';
-import Insights from './pages/Insights';
 import Login from './pages/Login';
 import DevModelTest from './pages/DevModelTest';
 import { CameraScannerOverlay } from './components/upload/CameraScannerOverlay';
@@ -17,11 +16,15 @@ import UserMenu from './components/common/UserMenu';
 import { useWardrobe } from './context/WardrobeContext';
 import { AlertCircle, X } from 'lucide-react';
 
+// Closet and Style Log download when first opened, so Today starts faster
+const Wardrobe = lazy(() => import('./pages/Wardrobe'));
+const Insights = lazy(() => import('./pages/Insights'));
+
 const NavItem = ({ to, icon: Icon, label, active }: { to: string, icon: ComponentType<{ className?: string }>, label: string, active: boolean }) => (
   <Link
     to={to}
     aria-current={active ? 'page' : undefined}
-    className={`flex flex-col items-center justify-center gap-1 w-full py-2 text-[11px] transition-colors ${active ? 'font-extrabold text-ink' : 'font-semibold text-ink/45 hover:text-ink'}`}
+    className={`flex flex-col items-center justify-center gap-1 w-full py-2 text-[11px] transition-colors ${active ? 'font-extrabold text-ink' : 'font-semibold text-ink/65 hover:text-ink'}`}
   >
     <Icon className="w-6 h-6" />
     {label}
@@ -65,20 +68,24 @@ const Layout = () => {
             <div className="sticky top-0 z-30 flex items-start gap-3 px-4 py-3 bg-red-50 border-b border-red-200 text-red-800">
               <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
               <p className="flex-1 text-sm">{error}</p>
-              <button onClick={clearError} className="p-1 rounded hover:bg-red-100" aria-label="Dismiss">
+              <button onClick={clearError} className="w-10 h-10 -my-2 -mr-2 flex items-center justify-center rounded hover:bg-red-100" aria-label="Dismiss">
                 <X className="w-4 h-4" />
               </button>
             </div>
           )}
           <main className="px-4 py-6 pb-24 relative">
-            <Routes>
-              <Route path="/" element={<ProtectedRoute><Today /></ProtectedRoute>} />
-              <Route path="/wardrobe" element={<ProtectedRoute><Wardrobe /></ProtectedRoute>} />
-              {/* Picks merged into Today; keep old links working */}
-              <Route path="/suggest" element={<Navigate to={{ pathname: '/', search: location.search }} replace />} />
-              <Route path="/insights" element={<ProtectedRoute><Insights /></ProtectedRoute>} />
-              {import.meta.env.DEV && <Route path="/dev/model-test" element={<DevModelTest />} />}
-            </Routes>
+            <ErrorBoundary key={location.pathname}>
+              <Suspense fallback={<p role="status" className="text-center text-sm text-ink/70 py-16">Loading…</p>}>
+                <Routes>
+                  <Route path="/" element={<ProtectedRoute><Today /></ProtectedRoute>} />
+                  <Route path="/wardrobe" element={<ProtectedRoute><Wardrobe /></ProtectedRoute>} />
+                  {/* Picks merged into Today; keep old links working */}
+                  <Route path="/suggest" element={<Navigate to={{ pathname: '/', search: location.search }} replace />} />
+                  <Route path="/insights" element={<ProtectedRoute><Insights /></ProtectedRoute>} />
+                  {import.meta.env.DEV && <Route path="/dev/model-test" element={<DevModelTest />} />}
+                </Routes>
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
 

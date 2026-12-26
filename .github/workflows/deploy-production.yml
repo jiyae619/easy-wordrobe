@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 0 # the whole push is diffed below
 
       - uses: actions/setup-node@v4
         with:
@@ -59,16 +59,24 @@ jobs:
           fi
           exit $missing
 
+      # github.event.before is the branch tip before this push. If it is missing from the clone
+      # (new branch, force push), git diff fails and functions are deployed to be safe.
+      # Manual runs deploy functions only when the box is ticked.
       - name: Decide what to deploy
         id: targets
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${{ inputs.deploy_functions }}" = "true" ] || ! git diff --quiet HEAD^ HEAD -- functions/ 2>/dev/null; then
+          if [ "${{ inputs.deploy_functions }}" = "true" ] || { [ "$GITHUB_EVENT_NAME" = "push" ] && ! git diff --quiet "$BEFORE" HEAD -- functions/ 2>/dev/null; }; then
             echo "only=hosting,functions" >> "$GITHUB_OUTPUT"
           else
             echo "only=hosting" >> "$GITHUB_OUTPUT"
           fi
 
       - run: npm ci
+
+      - name: Test
+        run: npx vitest run
 
       - name: Install function dependencies
         if: contains(steps.targets.outputs.only, 'functions')
@@ -80,4 +88,4 @@ jobs:
 
       # firebase.json runs `npm run build` before uploading hosting, using the VITE_* env above.
       - name: Deploy (${{ steps.targets.outputs.only }})
-        run: npx --yes firebase-tools@latest deploy --only "${{ steps.targets.outputs.only }}" --project "$FIREBASE_PROJECT_ID" --non-interactive
+        run: npx --yes firebase-tools@15.32.1 deploy --only "${{ steps.targets.outputs.only }}" --project "$FIREBASE_PROJECT_ID" --non-interactive

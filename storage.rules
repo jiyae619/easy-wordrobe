@@ -3,7 +3,11 @@ service firebase.storage {
   match /b/{bucket}/o {
     // Wardrobe images: users can read/write only their own folder
     match /wardrobe/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      // Uploads: images up to 10 MB. (request.resource is null on delete, hence the split.)
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
   }
 }

@@ -12,8 +12,11 @@ import {
     orderBy,
     limit,
     increment,
+    arrayUnion,
+    arrayRemove,
 } from 'firebase/firestore';
 import { db } from './firebaseConfig';
+import { queued } from '../utils/queuedWrite';
 import type { ClothingItem, WearRecord, ColorCorrection, SuggestionEvent } from '../types';
 
 /** Cached Insights nudge copy — only the LLM output is stored; analytics are recomputed in code. */
@@ -57,6 +60,8 @@ function deserializeOutfit(data: Record<string, any>): WearRecord {
     return {
         ...data,
         date: new Date(data.date),
+        // A record saved without its pieces must not crash the Style Log
+        outfitItems: Array.isArray(data.outfitItems) ? data.outfitItems : [],
     } as WearRecord;
 }
 
@@ -81,6 +86,12 @@ const DEFAULT_SETTINGS: UserSettings = {
     tryItItemIds: [],
 };
 
+/** A worn piece and the lastWorn value to store for it. */
+export interface WornItem {
+    id: string;
+    lastWorn: Date | null;
+}
+
 // ==========================================
 // Firestore Service
 // ==========================================
@@ -95,7 +106,7 @@ export const firestoreService = {
 
     async addClothingItem(uid: string, item: ClothingItem): Promise<void> {
         const docRef = doc(db, 'users', uid, 'wardrobe', item.id);
-        await setDoc(docRef, serializeItem(item));
+        await queued(setDoc(docRef, serializeItem(item)));
     },
 
     /** Add many items in one atomic batch (starter-picker accepts) — all or nothing. */
@@ -105,7 +116,7 @@ export const firestoreService = {
         for (const item of items) {
             batch.set(doc(db, 'users', uid, 'wardrobe', item.id), serializeItem(item));
         }
-        await batch.commit();
+        await queued(batch.commit());
     },
 
     async updateClothingItem(uid: string, itemId: string, updates: Partial<ClothingItem>): Promise<void> {
@@ -118,12 +129,12 @@ export const firestoreService = {
         if (updates.dateAdded !== undefined) {
             serialized.dateAdded = updates.dateAdded.toISOString();
         }
-        await updateDoc(docRef, serialized);
+        await queued(updateDoc(docRef, serialized));
     },
 
     async deleteClothingItem(uid: string, itemId: string): Promise<void> {
         const docRef = doc(db, 'users', uid, 'wardrobe', itemId);
-        await deleteDoc(docRef);
+        await queued(deleteDoc(docRef));
     },
 
     // ------ Color corrections (eval / fine-tune dataset) ------
@@ -131,7 +142,7 @@ export const firestoreService = {
     /** Append one {AI → user} color correction. Per-user collection (multi-tenant isolation). */
     async logColorCorrection(uid: string, correction: ColorCorrection): Promise<void> {
         const docRef = doc(db, 'users', uid, 'colorCorrections', correction.id);
-        await setDoc(docRef, { ...correction, createdAt: correction.createdAt.toISOString() });
+        await queued(setDoc(docRef, { ...correction, createdAt: correction.createdAt.toISOString() }));
     },
 
     // ------ Outfits (WearRecord) ------
@@ -160,20 +171,52 @@ export const firestoreService = {
 
     async addOutfit(uid: string, record: WearRecord): Promise<void> {
         const docRef = doc(db, 'users', uid, 'outfits', record.id);
-        await setDoc(docRef, serializeOutfit(record));
+        await queued(setDoc(docRef, serializeOutfit(record)));
+    },
+
+    /** Log a wear in one atomic batch: the outfit record, each piece's count, and the "Will try" list. */
+    async commitWear(uid: string, record: WearRecord, items: WornItem[], tried: string[]): Promise<void> {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', uid, 'outfits', record.id), serializeOutfit(record));
+        for (const item of items) {
+            batch.update(doc(db, 'users', uid, 'wardrobe', item.id), {
+                wearFrequency: increment(1),
+                lastWorn: item.lastWorn?.toISOString() ?? null,
+            });
+        }
+        if (tried.length > 0) {
+            batch.set(doc(db, 'users', uid, 'settings', 'preferences'), { tryItItemIds: arrayRemove(...tried) }, { merge: true });
+        }
+        await batch.commit();
+    },
+
+    /** Reverse commitWear. `items` carry the lastWorn value to restore. */
+    async undoWear(uid: string, outfitId: string, items: WornItem[], tried: string[]): Promise<void> {
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'users', uid, 'outfits', outfitId));
+        for (const item of items) {
+            batch.update(doc(db, 'users', uid, 'wardrobe', item.id), {
+                wearFrequency: increment(-1),
+                lastWorn: item.lastWorn?.toISOString() ?? null,
+            });
+        }
+        if (tried.length > 0) {
+            batch.set(doc(db, 'users', uid, 'settings', 'preferences'), { tryItItemIds: arrayUnion(...tried) }, { merge: true });
+        }
+        await batch.commit();
     },
 
     /** Mark or unmark a worn outfit as a favorite (single-field update on the existing doc). */
     async setOutfitFavorite(uid: string, outfitId: string, favorite: boolean): Promise<void> {
         const docRef = doc(db, 'users', uid, 'outfits', outfitId);
-        await updateDoc(docRef, { favorite });
+        await queued(updateDoc(docRef, { favorite }));
     },
 
     async deleteAllOutfits(uid: string): Promise<void> {
         const snapshot = await getDocs(collection(db, 'users', uid, 'outfits'));
         const batch = writeBatch(db);
         snapshot.docs.forEach(d => batch.delete(d.ref));
-        if (!snapshot.empty) await batch.commit();
+        if (!snapshot.empty) await queued(batch.commit());
     },
 
     // ------ User Settings ------
@@ -188,13 +231,8 @@ export const firestoreService = {
     },
 
     async updateUserSettings(uid: string, updates: Partial<UserSettings>): Promise<void> {
-        const docRef = doc(db, 'users', uid, 'settings', 'preferences');
-        const snapshot = await getDoc(docRef);
-        if (snapshot.exists()) {
-            await updateDoc(docRef, updates);
-        } else {
-            await setDoc(docRef, { ...DEFAULT_SETTINGS, ...updates });
-        }
+        // A merge write creates or updates, without a read that would fail offline.
+        await queued(setDoc(doc(db, 'users', uid, 'settings', 'preferences'), updates, { merge: true }));
     },
 
     async addTryItItem(uid: string, itemId: string): Promise<string[]> {
@@ -217,7 +255,7 @@ export const firestoreService = {
 
     async logSuggestionEvent(uid: string, event: SuggestionEvent): Promise<void> {
         const docRef = doc(db, 'users', uid, 'suggestionEvents', event.id);
-        await setDoc(docRef, { ...event, date: event.date.toISOString() });
+        await queued(setDoc(docRef, { ...event, date: event.date.toISOString() }));
     },
 
     async getRecentSuggestionEvents(uid: string, days: number): Promise<SuggestionEvent[]> {
@@ -245,11 +283,11 @@ export const firestoreService = {
 
     /** Persist freshly generated Insights nudges so the next visit skips the Bedrock call. */
     async saveInsightsCache(uid: string, nudges: string[], signature: string): Promise<void> {
-        await setDoc(doc(db, 'users', uid, 'insights', 'latest'), {
+        await queued(setDoc(doc(db, 'users', uid, 'insights', 'latest'), {
             nudges,
             signature,
             computedAt: new Date().toISOString(),
-        } satisfies InsightsCache);
+        } satisfies InsightsCache));
     },
 
     // ------ Agent health telemetry (daily aggregate) ------
@@ -265,7 +303,7 @@ export const firestoreService = {
             if (value > 0) fields[key] = increment(value);
         }
         if (Object.keys(fields).length === 0) return;
-        await setDoc(doc(db, 'users', uid, 'agentHealth', dateKey), fields, { merge: true });
+        await queued(setDoc(doc(db, 'users', uid, 'agentHealth', dateKey), fields, { merge: true }));
     },
 
     // ------ Migration: localStorage → Firestore ------
@@ -273,6 +311,9 @@ export const firestoreService = {
     async migrateFromLocalStorage(uid: string): Promise<{ migratedItems: number; migratedOutfits: number }> {
         let migratedItems = 0;
         let migratedOutfits = 0;
+
+        // Offline, an empty cache looks like a new user and would overwrite newer cloud data later.
+        if (navigator.onLine === false) return { migratedItems: 0, migratedOutfits: 0 };
 
         // Check if user already has data in Firestore. One doc answers "any?" — reading the whole
         // closet here doubled every returning user's login read (getWardrobe fetches it again next).
@@ -297,7 +338,7 @@ export const firestoreService = {
                     });
                     migratedItems++;
                 }
-                await batch.commit();
+                await queued(batch.commit());
             } catch (e) {
                 console.error('[Migration] Failed to migrate wardrobe items:', e);
             }
@@ -314,7 +355,7 @@ export const firestoreService = {
                     batch.set(docRef, outfit);
                     migratedOutfits++;
                 }
-                await batch.commit();
+                await queued(batch.commit());
             } catch (e) {
                 console.error('[Migration] Failed to migrate outfits:', e);
             }

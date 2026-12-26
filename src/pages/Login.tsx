@@ -126,13 +126,14 @@ const Login: React.FC = () => {
                                 <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-ink/50" />
                                 <input
                                     id="displayName"
+                                    aria-label="Full name"
                                     type="text"
                                     placeholder="Full name"
                                     autoComplete="name"
                                     value={displayName}
                                     onChange={e => setDisplayName(e.target.value)}
                                     required
-                                    className="w-full pl-11 pr-4 py-3.5 bg-white border border-ink/15 rounded-xl text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-ink focus:ring-2 focus:ring-lime transition-all"
+                                    className="w-full pl-11 pr-4 py-3.5 bg-white border border-ink/15 rounded-xl text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-ink focus:ring-2 focus:ring-lime transition-[border-color,box-shadow]"
                                 />
                             </div>
                         )}
@@ -142,13 +143,14 @@ const Login: React.FC = () => {
                             <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-ink/50" />
                             <input
                                 id="email"
+                                aria-label="Email address"
                                 type="email"
                                 placeholder="Email address"
                                 autoComplete="email"
                                 value={email}
                                 onChange={e => setEmail(e.target.value)}
                                 required
-                                className="w-full pl-11 pr-4 py-3.5 bg-white border border-ink/15 rounded-xl text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-ink focus:ring-2 focus:ring-lime transition-all"
+                                className="w-full pl-11 pr-4 py-3.5 bg-white border border-ink/15 rounded-xl text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-ink focus:ring-2 focus:ring-lime transition-[border-color,box-shadow]"
                             />
                         </div>
 
@@ -158,6 +160,7 @@ const Login: React.FC = () => {
                                 <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4.5 h-4.5 text-ink/50" />
                                 <input
                                     id="password"
+                                    aria-label="Password"
                                     type={showPassword ? 'text' : 'password'}
                                     placeholder="Password"
                                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
@@ -165,13 +168,13 @@ const Login: React.FC = () => {
                                     onChange={e => setPassword(e.target.value)}
                                     required
                                     minLength={6}
-                                    className="w-full pl-11 pr-11 py-3.5 bg-white border border-ink/15 rounded-xl text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-ink focus:ring-2 focus:ring-lime transition-all"
+                                    className="w-full pl-11 pr-11 py-3.5 bg-white border border-ink/15 rounded-xl text-sm text-ink placeholder:text-ink/35 focus:outline-none focus:border-ink focus:ring-2 focus:ring-lime transition-[border-color,box-shadow]"
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowPassword(!showPassword)}
                                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-ink/50 hover:text-ink/70 transition-colors"
+                                    className="absolute right-0.5 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-ink/70 hover:text-ink transition-colors"
                                 >
                                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                                 </button>
@@ -184,7 +187,7 @@ const Login: React.FC = () => {
                                 <button
                                     type="button"
                                     onClick={() => switchMode('reset')}
-                                    className="text-xs text-ink hover:text-ink font-medium transition-colors"
+                                    className="min-h-10 text-xs text-ink font-medium"
                                 >
                                     Forgot password?
                                 </button>
@@ -195,7 +198,7 @@ const Login: React.FC = () => {
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className="w-full py-3.5 bg-ink text-white rounded-full font-semibold text-sm hover:bg-ink/90 focus:ring-2 focus:ring-lime focus:outline-none transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
+                            className="w-full py-3.5 bg-ink text-white rounded-full font-semibold text-sm hover:bg-ink/90 focus:ring-2 focus:ring-lime focus:outline-none transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2 shadow-sm"
                         >
                             {isSubmitting ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -213,7 +216,7 @@ const Login: React.FC = () => {
                     {mode !== 'reset' && (
                         <div className="flex items-center gap-3 my-5 animate-fade-in-up" style={{ animationDelay: '300ms' }}>
                             <div className="flex-grow h-px bg-ink/10" />
-                            <span className="text-xs text-ink/50 font-medium">or</span>
+                            <span className="text-xs text-ink/70 font-medium">or</span>
                             <div className="flex-grow h-px bg-ink/10" />
                         </div>
                     )}
@@ -223,7 +226,7 @@ const Login: React.FC = () => {
                         <button
                             onClick={handleGoogleSignIn}
                             disabled={isSubmitting}
-                            className="w-full py-3.5 bg-white border border-ink/15 rounded-xl font-medium text-sm text-ink hover:bg-ink/5 focus:ring-2 focus:ring-lime focus:outline-none transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2.5 shadow-sm animate-fade-in-up"
+                            className="w-full py-3.5 bg-white border border-ink/15 rounded-xl font-medium text-sm text-ink hover:bg-ink/5 focus:ring-2 focus:ring-lime focus:outline-none transition-colors duration-200 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2.5 shadow-sm animate-fade-in-up"
                             style={{ animationDelay: '350ms' }}
                         >
                             {/* Google Logo SVG */}
@@ -240,25 +243,25 @@ const Login: React.FC = () => {
                     {/* Mode Switch */}
                     <div className="text-center mt-6 animate-fade-in-up" style={{ animationDelay: '400ms' }}>
                         {mode === 'signin' && (
-                            <p className="text-sm text-ink/50">
+                            <p className="text-sm text-ink/70">
                                 Don't have an account?{' '}
-                                <button onClick={() => switchMode('signup')} className="text-ink font-semibold hover:text-ink transition-colors">
+                                <button onClick={() => switchMode('signup')} className="min-h-10 px-1 text-ink font-semibold underline underline-offset-4">
                                     Sign up
                                 </button>
                             </p>
                         )}
                         {mode === 'signup' && (
-                            <p className="text-sm text-ink/50">
+                            <p className="text-sm text-ink/70">
                                 Already have an account?{' '}
-                                <button onClick={() => switchMode('signin')} className="text-ink font-semibold hover:text-ink transition-colors">
+                                <button onClick={() => switchMode('signin')} className="min-h-10 px-1 text-ink font-semibold underline underline-offset-4">
                                     Sign in
                                 </button>
                             </p>
                         )}
                         {mode === 'reset' && (
-                            <p className="text-sm text-ink/50">
+                            <p className="text-sm text-ink/70">
                                 Remember your password?{' '}
-                                <button onClick={() => switchMode('signin')} className="text-ink font-semibold hover:text-ink transition-colors">
+                                <button onClick={() => switchMode('signin')} className="min-h-10 px-1 text-ink font-semibold underline underline-offset-4">
                                     Back to sign in
                                 </button>
                             </p>
@@ -267,7 +270,7 @@ const Login: React.FC = () => {
                 </div>
 
                 {/* Bottom branding */}
-                <div className="text-center py-4 text-xs text-ink/30">
+                <div className="text-center py-4 text-xs text-ink/60">
                     Made with ♥ and a little AI
                 </div>
             </div>

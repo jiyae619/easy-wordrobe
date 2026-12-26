@@ -94,7 +94,7 @@ export const FirstWeekChecklist: React.FC = () => {
                             </span>
                             <div className="flex-1 min-w-0">
                                 <div className="flex items-baseline justify-between gap-2">
-                                    <p className={`text-sm font-bold ${done ? 'text-ink/45 line-through' : 'text-ink'}`}>{s.title}</p>
+                                    <p className={`text-sm font-bold ${done ? 'text-ink/65 line-through' : 'text-ink'}`}>{s.title}</p>
                                     {s.goal > 1 && <span className="text-[11px] font-bold text-ink/50">{s.progress}/{s.goal}</span>}
                                 </div>
                                 {!done && (

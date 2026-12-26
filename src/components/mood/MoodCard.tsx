@@ -19,7 +19,7 @@ export const MoodCard: React.FC<MoodCardProps> = ({ mood, isSelected, onClick })
         <button
             onClick={onClick}
             className={`
-                relative text-left p-4 md:p-5 rounded-2xl border-2 transition-all duration-300 group
+                relative text-left p-4 md:p-5 rounded-2xl border-2 transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-300 group
                 ${isSelected
                     ? 'border-primary bg-olive-50 shadow-lg shadow-olive-200/50 scale-[1.02]'
                     : 'border-muted bg-white hover:border-olive-300 hover:shadow-md'

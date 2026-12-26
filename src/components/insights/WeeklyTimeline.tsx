@@ -33,7 +33,7 @@ export const WeeklyTimeline: React.FC<WeeklyTimelineProps> = ({ history, clothes
 
                             <div
                                 className={`
-                                    w-10 h-10 md:w-14 md:h-14 rounded-full flex items-center justify-center border-2 transition-all
+                                    w-10 h-10 md:w-14 md:h-14 rounded-full flex items-center justify-center border-2 transition-[color,background-color,border-color,box-shadow,transform,opacity]
                                     ${record
                                         ? 'border-secondary bg-olive-50'
                                         : isToday

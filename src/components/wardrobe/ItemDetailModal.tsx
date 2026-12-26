@@ -102,7 +102,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                 alert(result.message || 'Couldn’t read this piece again. Try once more?');
                 return;
             }
-            if (result.items.length === 0) {
+            if (result.items.length === 0 || result.usedFallback) {
                 alert('Couldn’t read this piece again. Try once more?');
                 return;
             }
@@ -137,7 +137,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
         { label: 'Last worn', value: lastWornLabel },
         { label: 'Added', value: format(new Date(item.dateAdded), 'MMM d') },
     ];
-    const fieldLabel = 'text-[10px] font-bold text-ink/45 uppercase tracking-wider mb-1.5';
+    const fieldLabel = 'text-[10px] font-bold text-ink/65 uppercase tracking-wider mb-1.5';
 
     return (
         <div
@@ -168,10 +168,10 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                         <button
                             onClick={() => photoInputRef.current?.click()}
                             disabled={isReplacingPhoto}
-                            className="absolute top-3 left-3 inline-flex items-center gap-1.5 h-8 px-3 bg-lime border-[1.5px] border-ink text-ink text-[11px] font-bold rounded-full active:scale-[0.97] disabled:opacity-60"
+                            className="absolute top-3 left-3 inline-flex items-center gap-1.5 h-8 px-3 bg-lime border-[1.5px] border-ink text-ink text-[11px] font-bold rounded-full active:scale-[0.97] motion-reduce:active:scale-100 disabled:opacity-60"
                         >
                             {isReplacingPhoto ? (
-                                <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading…</>
+                                <><Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" /> Uploading…</>
                             ) : (
                                 <><Camera className="w-3.5 h-3.5" /> Stock photo · Use mine</>
                             )}
@@ -181,7 +181,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                     <button
                         onClick={onClose}
                         aria-label="Close"
-                        className="absolute top-3 right-3 w-8 h-8 inline-flex items-center justify-center bg-ink/80 text-white rounded-full hover:bg-ink transition-colors"
+                        className="absolute top-3 right-3 w-10 h-10 inline-flex items-center justify-center bg-ink/80 text-white rounded-full hover:bg-ink transition-colors"
                     >
                         <X className="w-4 h-4" />
                     </button>
@@ -199,7 +199,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                                 onChange={(e) => setDisplayName(e.target.value)}
                                 onBlur={handleRename}
                                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                                className="min-w-0 flex-1 bg-transparent font-display text-[22px] font-extrabold leading-tight tracking-tight text-ink outline-none"
+                                className="min-w-0 flex-1 h-10 bg-transparent font-display text-[22px] font-extrabold leading-tight tracking-tight text-ink outline-none"
                             />
                             <Pencil className="w-3.5 h-3.5 text-ink/35 flex-shrink-0" />
                         </label>
@@ -208,7 +208,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                         <div className="grid grid-cols-3 rounded-2xl bg-white border border-ink/10 divide-x divide-ink/10">
                             {stats.map((s) => (
                                 <div key={s.label} className="px-3 py-2.5">
-                                    <p className="text-[10px] font-semibold text-ink/45">{s.label}</p>
+                                    <p className="text-[10px] font-semibold text-ink/65">{s.label}</p>
                                     <p className="text-sm font-bold text-ink">{s.value}</p>
                                 </div>
                             ))}
@@ -223,7 +223,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                                         <button
                                             key={cat}
                                             onClick={() => handleCategory(cat)}
-                                            className={`h-7 px-2.5 rounded-full text-[11px] font-semibold capitalize border transition-colors ${selected ? 'border-ink bg-ink text-lime' : 'border-ink/10 bg-white text-ink hover:bg-ink/5'}`}
+                                            className={`h-10 px-3 rounded-full text-[11px] font-semibold capitalize border transition-colors ${selected ? 'border-ink bg-ink text-lime' : 'border-ink/10 bg-white text-ink hover:bg-ink/5'}`}
                                         >
                                             {cat}
                                         </button>
@@ -240,7 +240,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                                 <span className="text-sm font-semibold text-ink flex-1">{displayColor.name}</span>
                                 <button
                                     onClick={() => setColorSheetOpen((o) => !o)}
-                                    className="text-xs font-bold text-ink/60 hover:text-ink"
+                                    className="h-10 px-2 -my-2 -mr-2 text-xs font-bold text-ink/60 hover:text-ink"
                                 >
                                     {colorSheetOpen ? 'Close' : 'Change'}
                                 </button>
@@ -293,7 +293,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({ item, onClose 
                     </button>
                     <button
                         onClick={onClose}
-                        className="flex-1 h-11 bg-ink text-white rounded-full font-bold text-sm hover:bg-ink/90 transition-colors active:scale-[0.98]"
+                        className="flex-1 h-11 bg-ink text-white rounded-full font-bold text-sm hover:bg-ink/90 transition-colors active:scale-[0.98] motion-reduce:active:scale-100"
                     >
                         Done
                     </button>

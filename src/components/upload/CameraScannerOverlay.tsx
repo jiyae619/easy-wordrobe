@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { itemName as displayName } from '../../utils/itemName';
-import { ArrowLeft, Info, Images, Loader2, CheckCircle, CheckCircle2, Zap, X, ChevronDown, Check, Star, Sparkles } from 'lucide-react';
+import { ArrowLeft, Info, Images, Loader2, AlertCircle, CheckCircle, CheckCircle2, Zap, X, ChevronDown, Check, Star, Sparkles } from 'lucide-react';
 import { awsNovaService, type DetectedClothingItem } from '../../services/awsNova';
 import { type ClothingItem, ClothingCategory, Season } from '../../types';
 import { useWardrobe } from '../../context/WardrobeContext';
@@ -107,6 +107,8 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
     const streamRef = useRef<MediaStream | null>(null);
     const [showInfo, setShowInfo] = useState(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
+    /** The AI couldn't read the photo: the user names the piece or retakes it. */
+    const [unreadable, setUnreadable] = useState(false);
     const safeAreaTop = 'env(safe-area-inset-top, 0px)';
     const safeAreaBottom = 'env(safe-area-inset-bottom, 0px)';
 
@@ -386,7 +388,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
     // Pre-fill editable fields from a detected item
     const prefillFromItem = (item: DetectedClothingItem, fromIntakeFallback?: boolean) => {
         if (fromIntakeFallback) {
-            setItemName('Unknown');
+            setItemName('');
             setSelectedSeasons([]);
             setSelectedMoods([]);
         } else {
@@ -481,16 +483,16 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
             const file = files[0];
             const reader = new FileReader();
             reader.onloadend = async () => {
-                const base64String = reader.result as string;
-                setSelectedImage(base64String);
                 stopCamera();
+                const base64String = await compressImage(reader.result as string, 1024, 0.85, 1024);
+                setSelectedImage(base64String);
                 await analyzeImage(base64String);
             };
             reader.readAsDataURL(file);
         }
     };
 
-    const capturePhoto = () => {
+    const capturePhoto = async () => {
         if (videoRef.current && streamRef.current) {
             const canvas = document.createElement('canvas');
             canvas.width = videoRef.current.videoWidth;
@@ -498,10 +500,11 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
             const ctx = canvas.getContext('2d');
             if (ctx) {
                 ctx.drawImage(videoRef.current, 0, 0);
-                const base64 = canvas.toDataURL('image/jpeg', 0.8);
-                setSelectedImage(base64);
+                const frame = canvas.toDataURL('image/jpeg', 0.8);
                 stopCamera();
-                analyzeImage(base64);
+                const base64 = await compressImage(frame, 1024, 0.85, 1024);
+                setSelectedImage(base64);
+                await analyzeImage(base64);
             }
         }
     };
@@ -539,6 +542,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                     seededFocus[index] = defaultFocusForItem(previewItems[index]);
                 });
                 setFocusCalibrations(seededFocus);
+                setUnreadable(result.usedFallback === true);
                 prefillFromItem(previewItems[0], result.usedFallback === true);
             } else {
                 prodDiag.scannerAnalyzeEnd(false);
@@ -725,6 +729,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
     const handleReset = () => {
         setSelectedImage(null);
         setDetectedItems([]);
+        setUnreadable(false);
         setCurrentItemIndex(0);
         setItemName('');
         setSelectedSeasons([]);
@@ -857,7 +862,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                             </div>
                             <button
                                 onClick={() => setShowInfo(false)}
-                                className="p-2 text-ink/50 hover:text-ink hover:bg-ink/5 rounded-full transition-colors"
+                                aria-label="Close" className="w-10 h-10 flex items-center justify-center text-ink/50 hover:text-ink hover:bg-ink/5 rounded-full transition-colors"
                             >
                                 <X className="w-5 h-5" />
                             </button>
@@ -886,8 +891,10 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                             <div className="flex items-center justify-between p-5 pb-3">
                                 <div className="flex items-center gap-3 text-white">
                                     <div className="flex items-center gap-2">
-                                        <CheckCircle className="w-5 h-5 text-lime" />
-                                        <span className="font-medium">Found it!</span>
+                                        {unreadable
+                                            ? <AlertCircle className="w-5 h-5 text-white" />
+                                            : <CheckCircle className="w-5 h-5 text-lime" />}
+                                        <span className="font-medium">{unreadable ? 'Couldn’t read this photo' : 'Found it!'}</span>
                                     </div>
                                 </div>
                                 {totalItems > 1 && (
@@ -898,6 +905,11 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                             </div>
 
                             <div className="px-5 pb-5 space-y-4">
+                                {unreadable && (
+                                    <p role="alert" className="text-sm text-white/80">
+                                        Retake it, or name the piece and check its details yourself.
+                                    </p>
+                                )}
                                 {(hasHeavyOverlap || (currentItem.detectionConfidence ?? 1) < 0.45) && (
                                     <div className="rounded-xl border border-amber-300/40 bg-amber-300/15 px-3 py-2 text-xs text-amber-100">
                                         This one is a little hard to make out. A retake gives a cleaner photo.
@@ -930,8 +942,9 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                                 )}
                                 {/* Item Name — user-editable */}
                                 <div>
-                                    <label className="block text-xs font-medium text-white/60 mb-1.5">Name</label>
+                                    <label htmlFor="scan-item-name" className="block text-xs font-medium text-white/60 mb-1.5">Name</label>
                                     <input
+                                        id="scan-item-name"
                                         type="text"
                                         value={itemName}
                                         onChange={e => setItemName(e.target.value)}
@@ -1035,7 +1048,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                                                 <button
                                                     key={s}
                                                     onClick={() => toggleSeason(s)}
-                                                    className={`text-xs px-3 py-1.5 rounded-full capitalize font-semibold transition-all active:scale-95 ${selectedSeasons.includes(s)
+                                                    className={`text-xs min-h-10 px-3 rounded-full capitalize font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-95 ${selectedSeasons.includes(s)
                                                         ? 'bg-lime text-ink border border-lime shadow-md'
                                                         : 'bg-white/10 text-white/60 border border-white/20 hover:border-white/40'
                                                         }`}
@@ -1054,7 +1067,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                                                 <button
                                                     key={m.id}
                                                     onClick={() => toggleMood(m.id)}
-                                                    className={`text-xs px-3 py-1.5 rounded-full font-semibold transition-all active:scale-95 ${selectedMoods.includes(m.id)
+                                                    className={`text-xs min-h-10 px-3 rounded-full font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-95 ${selectedMoods.includes(m.id)
                                                         ? 'bg-lime text-ink border border-lime shadow-md'
                                                         : 'bg-white/10 text-white/60 border border-white/20 hover:border-white/40'
                                                         }`}
@@ -1072,22 +1085,22 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                                 <div className="flex gap-3 pt-1">
                                     <button
                                         onClick={handleReset}
-                                        className="px-4 py-3 bg-white/10 border border-white/20 text-white rounded-xl font-semibold hover:bg-white/20 transition-all active:scale-[0.97] text-sm"
+                                        className="px-4 py-3 bg-white/10 border border-white/20 text-white rounded-xl font-semibold hover:bg-white/20 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] text-sm"
                                     >
                                         Retake
                                     </button>
                                     {totalItems > 1 && (
                                         <button
                                             onClick={handleSkip}
-                                            className="px-4 py-3 bg-white/10 border border-white/20 text-white/70 rounded-xl font-semibold hover:bg-white/20 transition-all active:scale-[0.97] text-sm"
+                                            className="px-4 py-3 bg-white/10 border border-white/20 text-white/70 rounded-xl font-semibold hover:bg-white/20 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] text-sm"
                                         >
                                             Skip
                                         </button>
                                     )}
                                     <button
                                         onClick={() => void handleSaveAndContinue()}
-                                        disabled={isSaving}
-                                        className="flex-1 py-3 bg-lime text-ink rounded-full font-bold hover:bg-lime/90 transition-all active:scale-[0.97] shadow-lg flex items-center justify-center gap-2 border border-ink/20 text-sm disabled:opacity-60"
+                                        disabled={isSaving || (unreadable && !itemName.trim())}
+                                        className="flex-1 py-3 bg-lime text-ink rounded-full font-bold hover:bg-lime/90 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] shadow-lg flex items-center justify-center gap-2 border border-ink/20 text-sm disabled:opacity-60"
                                     >
                                         {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : isLastItem ? 'Add to closet' : 'Add & next'}
                                     </button>
@@ -1243,6 +1256,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                             <span className="text-sm font-semibold text-white/80">-</span>
                             <input
                                 type="range"
+                                aria-label="Zoom"
                                 min={1}
                                 max={2.2}
                                 step={0.02}
@@ -1273,7 +1287,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                         <button
                             onClick={() => fileInputRef.current?.click()}
                             aria-label="Choose a photo from your gallery"
-                            className="w-14 h-14 rounded-2xl border border-white/30 overflow-hidden bg-black/40 backdrop-blur-md flex items-center justify-center hover:border-white/60 hover:bg-white/10 transition-all"
+                            className="w-14 h-14 rounded-2xl border border-white/30 overflow-hidden bg-black/40 backdrop-blur-md flex items-center justify-center hover:border-white/60 hover:bg-white/10 transition-[color,background-color,border-color,box-shadow,transform,opacity]"
                         >
                             <Images className="w-6 h-6 text-white/80" />
                         </button>
@@ -1282,7 +1296,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                         <div className="flex flex-col items-center group">
                             <button
                                 onClick={capturePhoto}
-                                className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center border-[3px] border-white active:scale-95 transition-all group-hover:bg-white/20"
+                                aria-label="Take photo" className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center border-[3px] border-white active:scale-95 transition-[color,background-color,border-color,box-shadow,transform,opacity] group-hover:bg-white/20"
                             >
                                 <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center shadow-[0_0_20px_rgba(255,255,255,0.3)] transition-transform group-active:scale-90">
                                 </div>
@@ -1291,7 +1305,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                         </div>
 
                         {/* Flash toggle */}
-                        <button className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md border border-white/30 text-white/80 flex items-center justify-center hover:border-white/60 hover:bg-white/10 transition-all">
+                        <button aria-label="Flash" className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md border border-white/30 text-white/80 flex items-center justify-center hover:border-white/60 hover:bg-white/10 transition-[color,background-color,border-color,box-shadow,transform,opacity]">
                             <Zap className="w-6 h-6" />
                         </button>
                     </div>

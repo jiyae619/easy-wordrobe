@@ -71,7 +71,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
     const [mood] = useMood();
     const { weather, cheer } = useTodayWeather();
     const { looks, isLoading: looksLoading } = useStylistLooks(mood, weather);
-    const { wear, undo, isPending, logged, notice } = usePendingWear();
+    const { wear, undo, isPending, logged, notice, onRetry } = usePendingWear();
     const compact = useShortScreen();
     const spotWidth = compact ? SPOT_WIDTH_COMPACT : SPOT_WIDTH;
     const sizeFor = (slot: SlotId) => (compact ? COMPACT_SIZE[slot] : REEL[slot].size);
@@ -235,8 +235,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
         wear(itemIds, mood.id, logDate ? null : weather, logDate ?? undefined);
     };
 
-    const wearLabel = isPending ? 'Saving…'
-        : logged ? 'Saved ✓'
+    const wearLabel = isPending || logged ? 'Saved ✓'
         : alreadyWorn ? (logDate ? 'Logged ✓' : 'Worn today ✓')
         : logDate ? `Log for ${dayLabel}`
         : dayKeys.size > 0 ? 'Also wore this' : 'Wear this';
@@ -246,7 +245,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
     return (
         <div className="space-y-4">
             <div className="flex items-center justify-between gap-2">
-                <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 h-9 pl-2 pr-3.5 rounded-full border-[1.5px] border-ink text-xs font-bold">
+                <button type="button" onClick={onBack} className="inline-flex items-center gap-1.5 h-10 pl-2 pr-3.5 rounded-full border-[1.5px] border-ink text-xs font-bold">
                     {logDate ? <X className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
                     {logDate ? 'Cancel' : 'Back to looks'}
                 </button>
@@ -331,7 +330,7 @@ export const OutfitBuilder: React.FC<OutfitBuilderProps> = ({ seed, logDate = nu
                 </button>
             </section>
 
-            <WearToast isPending={isPending} logged={logged} notice={notice} onUndo={undo} savedText={savedText} />
+            <WearToast isPending={isPending} logged={logged} notice={notice} onRetry={onRetry} onUndo={undo} savedText={savedText} />
         </div>
     );
 };

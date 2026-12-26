@@ -18,7 +18,7 @@ export const MoodChips: React.FC<MoodChipsProps> = ({ value, onChange }) => (
                     role="radio"
                     aria-checked={on}
                     onClick={() => onChange(m.id)}
-                    className={`flex-none h-9 px-3.5 rounded-full border-[1.5px] border-ink text-xs font-bold whitespace-nowrap transition-colors active:scale-[0.96] ${on ? 'bg-lime text-ink' : 'bg-transparent text-ink'}`}
+                    className={`flex-none h-10 px-3.5 rounded-full border-[1.5px] border-ink text-xs font-bold whitespace-nowrap transition-colors active:scale-[0.96] ${on ? 'bg-lime text-ink' : 'bg-transparent text-ink'}`}
                 >
                     {m.name}
                 </button>

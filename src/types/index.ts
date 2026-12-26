@@ -253,6 +253,12 @@ export interface UserInsight {
  * The shape of the global Wardrobe Context.
  * Includes data state and functions to modify it.
  */
+/** Outcome of logging a wear. `done` settles false if the save was refused (already rolled back). */
+export type WearResult =
+    | { status: 'duplicate' }
+    | { status: 'failed' }
+    | { status: 'saved'; done: Promise<boolean>; undo: () => void };
+
 export interface WardrobeContextType {
     /** List of all clothing items */
     clothes: ClothingItem[];
@@ -300,7 +306,7 @@ export interface WardrobeContextType {
 
     /** Log an outfit as worn today */
     /** Resolves false when nothing was logged (same outfit already logged today, or a save error). */
-    logOutfitWear: (outfitItems: string[], moodId: string, weather: WeatherData | null, wornDate?: Date) => Promise<boolean>;
+    logOutfitWear: (outfitItems: string[], moodId: string, weather: WeatherData | null, wornDate?: Date) => WearResult;
     /** Toggle a worn outfit's favorite flag (persisted; optimistic local update). */
     toggleOutfitFavorite: (id: string) => Promise<void>;
 
@@ -316,7 +322,7 @@ export interface WardrobeContextType {
     insights: UserInsight | null;
 
     /** Calculate and return user insights based on current wardrobe state */
-    fetchInsights: () => Promise<void>;
+    fetchInsights: () => Promise<boolean>;
 
     /** Batch-add starter-picker accepts as real items (one atomic Firestore batch, no Storage upload) */
     addCatalogItems: (payloads: Array<Omit<ClothingItem, 'id' | 'dateAdded'>>) => Promise<void>;

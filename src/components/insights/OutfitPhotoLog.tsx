@@ -74,7 +74,7 @@ export const OutfitPhotoLog: React.FC<OutfitPhotoLogProps> = ({ files, fallbackD
     const [groups, setGroups] = useState<Group[]>([]);
     const [read, setRead] = useState(0);
     const [skippedPhotos, setSkippedPhotos] = useState(0);
-    const [result, setResult] = useState<{ days: Date[]; added: number; already: number } | null>(null);
+    const [result, setResult] = useState<{ days: Date[]; added: number; already: number; failed: number } | null>(null);
     const started = useRef(false);
     const photoCount = Math.min(files.length, MAX_PHOTOS);
 
@@ -92,7 +92,7 @@ export const OutfitPhotoLog: React.FC<OutfitPhotoLogProps> = ({ files, fallbackD
                     const source: DaySource = dated?.source ?? (fallbackDay ? 'picked' : 'today');
                     const source64 = await compressImage(await fileToDataUrl(file), 1024, 0.85);
                     const res = await awsNovaService.analyzeClothingImage(source64);
-                    if (!res.success) { skipped += 1; continue; }
+                    if (!res.success || res.usedFallback) { skipped += 1; continue; }
                     const group = byDay.get(day.toDateString()) ?? { key: day.toDateString(), day, source, rows: [] };
                     byDay.set(group.key, group);
                     const taken = new Set(group.rows.map((r) => r.choice));
@@ -155,6 +155,7 @@ export const OutfitPhotoLog: React.FC<OutfitPhotoLogProps> = ({ files, fallbackD
         };
         const logged: Date[] = [];
         let already = 0;
+        let failed = 0;
         for (const group of [...groups].sort((a, b) => a.day.getTime() - b.day.getTime())) {
             const ids: string[] = [];
             for (const row of group.rows) {
@@ -179,10 +180,12 @@ export const OutfitPhotoLog: React.FC<OutfitPhotoLogProps> = ({ files, fallbackD
             const today = isSameDay(group.day, new Date());
             // Midday on that day, so time zones never tip it into another date.
             const when = new Date(group.day.getFullYear(), group.day.getMonth(), group.day.getDate(), 12);
-            if (await logOutfitWear(unique, mood.id, null, today ? undefined : when)) logged.push(group.day);
-            else already += 1;
+            const saved = logOutfitWear(unique, mood.id, null, today ? undefined : when);
+            if (saved.status === 'duplicate') already += 1;
+            else if (saved.status === 'saved' && await saved.done) logged.push(group.day);
+            else failed += 1;
         }
-        setResult({ days: logged, added: created.size, already });
+        setResult({ days: logged, added: created.size, already, failed });
         setPhase('done');
     };
 
@@ -327,7 +330,8 @@ export const OutfitPhotoLog: React.FC<OutfitPhotoLogProps> = ({ files, fallbackD
                             {result.days.length > 1 && <>{result.days.map(dayLabel).join(', ')}.<br /></>}
                             {result.added > 0 && `${result.added} new ${result.added === 1 ? 'piece' : 'pieces'} joined your closet. `}
                             {result.already > 0 && `${result.already} ${result.already === 1 ? 'outfit was' : 'outfits were'} already logged.`}
-                            {result.days.length === 0 && result.already === 0 && 'Check your connection and try again.'}
+                            {result.failed > 0 && ` ${result.failed} couldn’t be saved. Try again.`}
+                            {result.days.length === 0 && result.already === 0 && result.failed === 0 && 'Check your connection and try again.'}
                         </p>
                         <button type="button" onClick={onClose} className="mt-5 w-full h-12 rounded-full bg-ink text-paper text-sm font-bold">Done</button>
                     </div>

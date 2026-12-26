@@ -140,13 +140,13 @@ const Wardrobe: React.FC = () => {
         <div className="space-y-4 pb-2">
             {header}
 
-            <div className="flex items-center gap-2 -mx-4 px-4 overflow-x-auto no-scrollbar [mask-image:linear-gradient(to_right,black_88%,transparent)]">
+            <div className="flex flex-wrap items-center gap-2">
                 <button
                     type="button"
                     onClick={() => { setSearchOpen((o) => !o); if (searchOpen) setSearch(''); }}
                     aria-label={searchOpen ? 'Close search' : 'Search the closet'}
                     aria-expanded={searchOpen}
-                    className={`flex-none w-9 h-9 rounded-full border-[1.5px] border-ink flex items-center justify-center ${searchOpen ? 'bg-ink text-lime' : 'text-ink'}`}
+                    className={`flex-none w-10 h-10 rounded-full border-[1.5px] border-ink flex items-center justify-center ${searchOpen ? 'bg-ink text-lime' : 'text-ink'}`}
                 >
                     {searchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
                 </button>
@@ -156,7 +156,7 @@ const Wardrobe: React.FC = () => {
                         type="button"
                         onClick={() => setSort(s.id)}
                         aria-pressed={sort === s.id}
-                        className={`flex-none h-9 px-3.5 rounded-full border-[1.5px] border-ink text-xs font-bold whitespace-nowrap ${sort === s.id ? 'bg-lime' : ''}`}
+                        className={`flex-none h-10 px-3.5 rounded-full border-[1.5px] border-ink text-xs font-bold whitespace-nowrap ${sort === s.id ? 'bg-lime' : ''}`}
                     >
                         {s.label}
                     </button>
@@ -173,6 +173,10 @@ const Wardrobe: React.FC = () => {
                     aria-label="Search pieces, colours, tags"
                     className="w-full h-11 px-4 rounded-full bg-white border-[1.5px] border-ink text-sm text-ink placeholder:text-ink/40 outline-none focus:ring-2 focus:ring-lime"
                 />
+            )}
+
+            {!selected && visibleRails.length > 0 && (
+                <p className="text-center text-xs font-semibold text-ink/70">Tap a piece to style it or wear it more.</p>
             )}
 
             {visibleRails.length === 0 ? (
@@ -198,8 +202,8 @@ const Wardrobe: React.FC = () => {
             )}
 
             {/* The picked piece: pinned above the nav so its actions stay in thumb reach */}
-            <div className="sticky z-30 -mx-4 px-4 pt-1 pb-2 bg-paper/95 backdrop-blur-sm" style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' }}>
-                {selected ? (
+            {selected && (
+                <div className="sticky z-30 -mx-4 px-4 pt-1 pb-2 bg-paper/95 backdrop-blur-sm" style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px))' }}>
                     <div className="rounded-[22px] bg-white border-[1.5px] border-ink p-3 animate-fade-in-up">
                         <div className="flex items-center gap-3">
                             <div className="flex-none w-11 h-11 rounded-xl overflow-hidden bg-paper">
@@ -211,7 +215,7 @@ const Wardrobe: React.FC = () => {
                                     {dustyDays.has(selected.id) ? dustyLine(selected, dustyDays.get(selected.id) ?? 21) : wornLine(selected)}
                                 </p>
                             </div>
-                            <button type="button" onClick={() => setSelectedId(null)} aria-label="Close" className="flex-none w-8 h-8 rounded-full text-ink/50 flex items-center justify-center">
+                            <button type="button" onClick={() => setSelectedId(null)} aria-label="Close" className="flex-none w-10 h-10 rounded-full text-ink/70 flex items-center justify-center">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -241,10 +245,8 @@ const Wardrobe: React.FC = () => {
                             </button>
                         </div>
                     </div>
-                ) : (
-                    <p className="text-center text-xs font-semibold text-ink/50 py-2">Tap a piece to style it or wear it more.</p>
-                )}
-            </div>
+                </div>
+            )}
 
             {detail && <ItemDetailModal item={detail} onClose={() => setDetail(null)} />}
         </div>

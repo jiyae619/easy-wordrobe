@@ -139,7 +139,7 @@ export const MirrorCard: React.FC<MirrorCardProps> = ({ look, index, total, onIn
 
             <div className="px-4 pb-3.5">
                 {look.isFallback && (
-                    <p className="text-[11px] font-semibold text-amber-700 mb-1">Quick picks while your stylist takes a break.</p>
+                    <p className="text-[11px] font-semibold text-amber-800 mb-1">Quick picks while your stylist takes a break.</p>
                 )}
                 {look.explanation && (
                     <p className="font-display font-bold text-[15px] leading-snug text-ink line-clamp-3 [@media(max-height:760px)]:line-clamp-2">{look.explanation}</p>

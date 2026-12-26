@@ -27,10 +27,19 @@ const Insights: React.FC = () => {
     // Recompute whenever a wear is logged or the closet changes, not just once per session.
     // fetchInsights reuses the cached nudge copy unless the wear data really changed.
     const wardrobeKey = `${clothes.length}:${outfits.length}`;
+    const [failed, setFailed] = useState(false);
+    const load = () => {
+        insightsKey = wardrobeKey;
+        setFailed(false);
+        void fetchInsights().then((ok) => {
+            if (ok) return;
+            insightsKey = null; // try again on the next visit
+            setFailed(true);
+        });
+    };
     useEffect(() => {
         if (clothes.length === 0 || (insights && insightsKey === wardrobeKey)) return;
-        insightsKey = wardrobeKey;
-        fetchInsights();
+        load();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [wardrobeKey]);
 
@@ -60,6 +69,20 @@ const Insights: React.FC = () => {
                     <p className="text-sm text-ink/50 max-w-xs mb-4">
                         Add a few pieces and wear them. Your patterns show up here.
                     </p>
+                </div>
+            </div>
+        );
+    }
+
+    if (!insights && failed) {
+        return (
+            <div className="space-y-6">
+                {header}
+                <div className="flex flex-col items-center justify-center py-16 bg-white rounded-2xl border-2 border-dashed border-ink/30 text-center" role="alert">
+                    <h3 className="text-lg font-semibold text-ink mb-4">Couldn't load your log</h3>
+                    <button type="button" onClick={load} className="px-5 py-2.5 rounded-full bg-ink text-paper text-sm font-semibold">
+                        Retry
+                    </button>
                 </div>
             </div>
         );
@@ -149,7 +172,7 @@ const Insights: React.FC = () => {
                                 <button
                                     type="button"
                                     onClick={() => styleIt(item.id)}
-                                    className="flex-none flex items-center gap-1 px-3 h-8 bg-ink text-paper text-xs font-bold rounded-full active:scale-[0.97]"
+                                    className="flex-none flex items-center gap-1 px-3 h-10 bg-ink text-paper text-xs font-bold rounded-full active:scale-[0.97]"
                                 >
                                     <Sparkles className="w-3 h-3" />
                                     Style it
@@ -175,7 +198,7 @@ const Insights: React.FC = () => {
                             </p>
                             <Link
                                 to="/"
-                                className="inline-flex items-center gap-1.5 px-4 py-2 bg-ink text-paper text-xs font-bold rounded-full transition-colors active:scale-[0.97]"
+                                className="inline-flex items-center gap-1.5 h-10 px-4 bg-ink text-paper text-xs font-bold rounded-full transition-colors active:scale-[0.97]"
                             >
                                 <Sparkles className="w-3.5 h-3.5" />
                                 Style a look

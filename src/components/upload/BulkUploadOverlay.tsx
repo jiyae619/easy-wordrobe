@@ -94,11 +94,13 @@ export const BulkUploadOverlay: React.FC = () => {
                     const image = await compressImage(crop.image, 510, 0.85);
                     const { id: _id, dateAdded: _added, ...rest } = detected;
                     void _id; void _added;
+                    // An unreadable photo gets no name: it is only added once the user types one.
+                    const flagged = Boolean(result.usedFallback) || detected.subcategory === 'Unknown';
                     found.push({
                         key: `${f}-${d}`,
-                        item: { ...rest, imageUrl: image, thumbnailUrl: image, sourceImageUrl: source, wearFrequency: 0, lastWorn: null },
+                        item: { ...rest, ...(flagged && { subcategory: '' }), imageUrl: image, thumbnailUrl: image, sourceImageUrl: source, wearFrequency: 0, lastWorn: null },
                         wearMore: false,
-                        flagged: Boolean(result.usedFallback) || detected.subcategory === 'Unknown',
+                        flagged,
                     });
                 }
             } catch (err) {
@@ -132,12 +134,14 @@ export const BulkUploadOverlay: React.FC = () => {
     const update = (key: string, patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)) =>
         setDrafts((all) => all.map((d) => (d.key === key ? { ...d, ...(typeof patch === 'function' ? patch(d) : patch) } : d)));
 
+    const ready = drafts.filter((d) => d.item.subcategory.trim()).length;
+
     const addAll = async () => {
         setPhase('saving');
         const ids: string[] = [];
         let first: Draft | null = null;
         let failures = 0;
-        for (const draft of drafts) {
+        for (const draft of drafts.filter((d) => d.item.subcategory.trim())) {
             // Save each piece independently so one failure doesn't drop its siblings.
             try {
                 const id = await addClothingItem(draft.item);
@@ -181,7 +185,7 @@ export const BulkUploadOverlay: React.FC = () => {
                                 <h3 className="font-display text-xl font-extrabold text-ink mb-1">Reading your photos</h3>
                                 <p className="text-sm text-ink/50">Photo {Math.min(read + 1, total)} of {total}…</p>
                                 <div className="h-2 rounded-full bg-ink/5 overflow-hidden mt-4">
-                                    <div className="h-full bg-ink transition-all duration-300" style={{ width: `${total ? Math.round((read / total) * 100) : 0}%` }} />
+                                    <div className="h-full bg-ink transition-[width] duration-300" style={{ width: `${total ? Math.round((read / total) * 100) : 0}%` }} />
                                 </div>
                                 <p className="text-[11px] text-ink/50 mt-3">Each photo can hold several pieces.</p>
                             </div>
@@ -217,6 +221,7 @@ export const BulkUploadOverlay: React.FC = () => {
                                                     value={d.item.subcategory}
                                                     onChange={(e) => update(d.key, (cur) => ({ item: { ...cur.item, subcategory: e.target.value } }))}
                                                     aria-label="Name"
+                                                    placeholder={d.flagged ? 'Couldn’t read it. Name it' : 'Name'}
                                                     className="w-full bg-transparent text-sm font-bold text-ink outline-none border-b border-transparent focus:border-ink/30"
                                                 />
                                                 <div className="flex items-center gap-1.5">
@@ -247,8 +252,8 @@ export const BulkUploadOverlay: React.FC = () => {
                                             <button
                                                 type="button"
                                                 onClick={() => setDrafts((all) => all.filter((x) => x.key !== d.key))}
-                                                aria-label={`Leave out ${d.item.subcategory}`}
-                                                className="flex-none w-8 h-8 rounded-full text-ink/40 flex items-center justify-center"
+                                                aria-label={`Leave out ${d.item.subcategory || 'unnamed piece'}`}
+                                                className="flex-none w-10 h-10 rounded-full text-ink/65 flex items-center justify-center"
                                             >
                                                 <X className="w-4 h-4" />
                                             </button>
@@ -258,9 +263,10 @@ export const BulkUploadOverlay: React.FC = () => {
                                 <div className="flex-none border-t border-ink/10 px-4 py-3 space-y-1.5">
                                     {drafts.length > 0 ? (
                                         <>
-                                            <button type="button" onClick={() => void addAll()} className="w-full h-12 rounded-full bg-ink text-paper text-sm font-bold">
-                                                Add all {drafts.length}
+                                            <button type="button" onClick={() => void addAll()} disabled={ready === 0} className="w-full h-12 rounded-full bg-ink text-paper text-sm font-bold disabled:opacity-60">
+                                                {ready === drafts.length ? `Add all ${ready}` : `Add ${ready} named`}
                                             </button>
+                                            {ready < drafts.length && <p role="alert" className="text-center text-[11px] text-ink/70">Unnamed pieces won’t be added. Name them, or try those photos again.</p>}
                                             <p className="text-center text-[11px] text-ink/50">Tap the star on pieces you want to wear more.</p>
                                         </>
                                     ) : (

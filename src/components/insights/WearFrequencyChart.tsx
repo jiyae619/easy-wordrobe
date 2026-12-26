@@ -28,7 +28,7 @@ export const WearFrequencyChart: React.FC<WearFrequencyChartProps> = ({ items })
                             </div>
                             <div className="h-2 w-full bg-olive-100 rounded-full overflow-hidden">
                                 <div
-                                    className="h-full rounded-full transition-all duration-1000 ease-out"
+                                    className="h-full rounded-full transition-[width] duration-300 ease-out"
                                     style={{
                                         width: `${(item.wearFrequency / maxFrequency) * 100}%`,
                                         backgroundColor: item.colorHex || '#6B7F5E'

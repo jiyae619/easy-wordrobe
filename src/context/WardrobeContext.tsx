@@ -6,6 +6,7 @@ import {
     type WeatherData,
     type WearRecord,
     type WardrobeContextType,
+    type WearResult,
     type UserInsight,
     type SuggestionEvent,
 } from '../types';
@@ -22,7 +23,8 @@ import type { ItemBoundingBox } from '../types';
 import { computeBehavioralAnalytics, computeSeasonalLeastWornIds, getCurrentSeason, moodIdsForStyling } from '../services/agents/agentOutputGuards';
 import { drainAgentMetricTally } from '../services/agents/agentTelemetry';
 import { getActiveProvider } from '../services/vision/providerRegistry';
-import { wornOn } from '../utils/wearLog';
+import { applyWear, revertWear, wornOn } from '../utils/wearLog';
+import { queued } from '../utils/queuedWrite';
 import { isWardrobePending, mergeLoadedClothes } from '../utils/wardrobeLoad';
 
 const WardrobeContext = createContext<WardrobeContextType | undefined>(undefined);
@@ -64,6 +66,8 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
     const clothesRef = useRef<ClothingItem[]>([]);
     useEffect(() => { clothesRef.current = clothes; }, [clothes]);
     const [outfits, setOutfits] = useState<WearRecord[]>([]);
+    const outfitsRef = useRef(outfits);
+    useEffect(() => { outfitsRef.current = outfits; }, [outfits]);
     const [bookmarkedItems, setBookmarkedItems] = useState<string[]>([]);
     const [tryItItemIds, setTryItItemIds] = useState<string[]>([]);
     const [userSettings, setUserSettings] = useState<UserSettings | null>(null);
@@ -181,7 +185,11 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
                         Promise.all([
                             firestoreService.getWardrobe(uid),
                             firestoreService.getRecentOutfits(uid, RECENT_OUTFITS_DAYS),
-                            firestoreService.getUserSettings(uid),
+                            firestoreService.getUserSettings(uid).catch((e): UserSettings => {
+                                // Offline with no cached settings yet: the closet still opens.
+                                if (!navigator.onLine) return { bookmarkedItems: [] };
+                                throw e;
+                            }),
                         ]),
                         'Firestore fetch'
                     );
@@ -214,12 +222,8 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
             } catch (err) {
                 if (cancelled) return;
                 prodDiag.loadUserDataError(uid, err);
-                const msg = (err as Error)?.message || String(err);
                 console.error('[Wardrobe] Failed to load data from Firestore:', err);
-                const hint = (msg.includes('permission') || msg.includes('Permission') || msg.includes('insufficient'))
-                    ? ' Check Firestore rules (see PRODUCTION_FIREBASE_SETUP.md).'
-                    : '';
-                setError(`Failed to load wardrobe: ${msg}${hint}`);
+                setError("We couldn't load your closet. Check your connection and refresh.");
             } finally {
                 // Loaded (or failed with an error banner): either way pages may now trust `clothes`.
                 if (!cancelled) setLoadedUid(uid);
@@ -247,6 +251,8 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
 
             // If image is a base64 data URL, upload to Cloud Storage
             if (newItem.imageUrl.startsWith('data:')) {
+                // An upload can't be queued offline; fail now instead of hanging until the timeout.
+                if (!navigator.onLine) throw new Error('offline');
                 prodDiag.storageUploadStart(uid, newItem.id);
                 try {
                     const downloadUrl = await withTimeout(
@@ -298,11 +304,9 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
             setClothes(prev => [newItem, ...prev]);
             return newItem.id;
         } catch (err) {
-            const msg = (err as Error)?.message || String(err);
-            const hint = (msg.includes('permission') || msg.includes('Permission') || msg.includes('insufficient'))
-                ? ' Check Firebase Storage rules and CORS (see PRODUCTION_FIREBASE_SETUP.md).'
-                : '';
-            setError(`Failed to add item: ${msg}${hint}`);
+            setError(navigator.onLine
+                ? "Couldn't add that piece. Try again."
+                : "You're offline. Adding photos needs a connection.");
             console.error(err);
             throw err;
         } finally {
@@ -426,12 +430,13 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
         }
     }, [uid, clothes]);
 
-    const logOutfitWear = useCallback(async (outfitItems: string[], moodId: string, weatherData: WeatherData | null, wornDate?: Date): Promise<boolean> => {
-        if (!uid) return false;
+    // Saves at once (nothing is lost if the tab closes); `undo` reverses it. Never waits on the network.
+    const logOutfitWear = useCallback((outfitItems: string[], moodId: string, weatherData: WeatherData | null, wornDate?: Date): WearResult => {
+        if (!uid) return { status: 'failed' };
         // A past day can be logged too (forgot yesterday); never a future one.
         const date = wornDate && wornDate.getTime() < Date.now() ? wornDate : new Date();
         // The same outfit twice on one day is a double tap, not two wears.
-        if (wornOn(outfits, outfitItems, date)) return false;
+        if (wornOn(outfitsRef.current, outfitItems, date)) return { status: 'duplicate' };
         const record: WearRecord = {
             id: crypto.randomUUID(),
             date,
@@ -440,51 +445,48 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
             // Logging never waits on the weather: a failed forecast stores null.
             weather: weatherData,
         };
-
-        try {
-            // Save outfit record
-            await firestoreService.addOutfit(uid, record);
-            setOutfits(prev => [record, ...prev].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
-
-            // Update worn items. lastWorn only moves forward: logging last Tuesday must not
-            // overwrite a wear from yesterday.
-            // Counts come from the live closet (clothesRef), so back-to-back logs build on each other
-            // and a piece added a moment ago is counted too.
-            const laterOf = (prev: Date | null) => (prev && new Date(prev).getTime() > date.getTime() ? prev : date);
-            const wear = (item: ClothingItem): ClothingItem => ({ ...item, wearFrequency: item.wearFrequency + 1, lastWorn: laterOf(item.lastWorn) });
-            const updated = clothesRef.current.filter((c) => outfitItems.includes(c.id)).map(wear);
-            const byId = new Map(updated.map((c) => [c.id, c]));
-            clothesRef.current = clothesRef.current.map((c) => byId.get(c.id) ?? c);
-            for (const item of updated) {
-                await firestoreService.updateClothingItem(uid, item.id, {
-                    wearFrequency: item.wearFrequency,
-                    lastWorn: item.lastWorn,
-                });
-            }
-
-            setClothes(prev => prev.map(item => {
-                const next = byId.get(item.id);
-                return next ? { ...item, wearFrequency: next.wearFrequency, lastWorn: next.lastWorn } : item;
-            }));
-        } catch (err) {
-            console.error('[Wardrobe] Failed to log outfit:', err);
-            setError('Failed to log outfit');
-            return false;
-        }
-
+        // Counts come from the live closet (clothesRef), so back-to-back logs build on each other.
+        const before = clothesRef.current.filter((c) => outfitItems.includes(c.id));
+        const ids = before.map((c) => c.id);
+        const previous = new Map(before.map((c) => [c.id, c.lastWorn]));
         // A "Will try" piece that got worn has done its job: drop it from the priority list.
         const tried = tryItItemIds.filter((id) => outfitItems.includes(id));
-        if (tried.length > 0) {
-            try {
-                let updated = tryItItemIds;
-                for (const id of tried) updated = await firestoreService.removeTryItItem(uid, id);
-                setTryItItemIds(updated);
-            } catch (err) {
-                console.error('[Wardrobe] Failed to clear worn Try It items:', err);
-            }
-        }
-        return true;
-    }, [uid, outfits, tryItItemIds]);
+        const worn = () => clothesRef.current.filter((c) => ids.includes(c.id)).map((c) => ({ id: c.id, lastWorn: c.lastWorn }));
+
+        outfitsRef.current = [record, ...outfitsRef.current].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        setOutfits(outfitsRef.current);
+        clothesRef.current = applyWear(clothesRef.current, ids, date);
+        setClothes((prev) => applyWear(prev, ids, date));
+        setTryItItemIds((prev) => prev.filter((id) => !tried.includes(id)));
+
+        let reverted = false;
+        const revert = () => {
+            reverted = true;
+            outfitsRef.current = outfitsRef.current.filter((o) => o.id !== record.id);
+            setOutfits(outfitsRef.current);
+            clothesRef.current = revertWear(clothesRef.current, ids, date, previous);
+            setClothes((prev) => revertWear(prev, ids, date, previous));
+            setTryItItemIds((prev) => [...new Set([...prev, ...tried])]);
+        };
+        const failed = (err: unknown) => {
+            console.error('[Wardrobe] Failed to log outfit:', err);
+            if (!reverted) revert();
+            setError("Couldn't save. Try again.");
+        };
+        const done = queued(firestoreService.commitWear(uid, record, worn(), tried), failed)
+            .then(() => true, (err) => { failed(err); return false; });
+
+        const undo = () => {
+            if (reverted) return;
+            revert();
+            const undoFailed = (err: unknown) => {
+                console.error('[Wardrobe] Failed to undo outfit log:', err);
+                setError("Couldn't undo. Try again.");
+            };
+            queued(firestoreService.undoWear(uid, record.id, worn(), tried), undoFailed).catch(undoFailed);
+        };
+        return { status: 'saved', done, undo };
+    }, [uid, tryItItemIds]);
 
     const toggleOutfitFavorite = useCallback(async (id: string) => {
         if (!uid) return;
@@ -612,8 +614,8 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
     // Analytics (counts, least/most worn, weekly pattern) are deterministic and recomputed in code.
     // Only the LLM nudge copy is expensive, so we cache just that in Firestore keyed by a signature
     // of the wear state — repeat visits skip the Bedrock call entirely unless something changed.
-    const fetchInsights = async () => {
-        if (!uid) return;
+    const fetchInsights = async (): Promise<boolean> => {
+        if (!uid) return false;
         setIsLoading(true);
         setError(null);
         try {
@@ -636,7 +638,7 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
                     ...computeBehavioralAnalytics(clothes, recentHistory, season),
                     suggestedVariations: cached.nudges,
                 });
-                return;
+                return true;
             }
 
             const result = await withTimeout(
@@ -647,9 +649,11 @@ export const WardrobeProvider: React.FC<{ children: ReactNode }> = ({ children }
             // Persist just the nudges so the next visit can skip the Bedrock call (best-effort).
             firestoreService.saveInsightsCache(uid, result.suggestedVariations, signature)
                 .catch((e) => console.warn('[Wardrobe] Failed to cache insights:', e));
+            return true;
         } catch (err) {
             console.error("Error fetching insights:", err);
-            setError("Failed to generate AI insights.");
+            // Insights shows its own "Couldn't load your log" with Retry.
+            return false;
         } finally {
             setIsLoading(false);
         }

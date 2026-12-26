@@ -55,7 +55,7 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
     const { weather, isLoading: weatherLoading } = useTodayWeather();
     const readiness = getWardrobeReadiness(clothes);
     const { looks, isLoading, error, regenerate } = useStylistLooks(mood, readiness.canMakeOutfit ? weather : null);
-    const { wear, undo, notify, isPending, logged, notice } = usePendingWear();
+    const { wear, undo, notify, isPending, logged, notice, onRetry } = usePendingWear();
     const deckRef = useRef<SwipeDeckHandle>(null);
     // Deck progress belongs to one batch of looks. Keyed on look ids, so a logged wear (which
     // refreshes item data) keeps the stack where it is, while a new batch starts it over.
@@ -243,14 +243,14 @@ export const LooksDeck: React.FC<LooksDeckProps> = ({ onTweak }) => {
             )}
 
             {deckActive && (
-                <p className="[@media(max-height:760px)]:hidden text-center text-[11px] text-ink/50">
+                <p className="[@media(max-height:760px)]:hidden text-center text-xs text-ink/70">
                     Right: wear · Left: skip · Up: tweak · Tap a piece to see or swap it
                 </p>
             )}
 
             {sheet}
 
-            <WearToast isPending={isPending} logged={logged} notice={notice} savedText={savedText} onUndo={() => { undo(); updateDeck({ wornLook: null }); }} />
+            <WearToast isPending={isPending} logged={logged} notice={notice} onRetry={onRetry} savedText={savedText} onUndo={() => { undo(); updateDeck({ wornLook: null }); }} />
         </div>
     );
 };

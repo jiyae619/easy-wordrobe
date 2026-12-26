@@ -133,7 +133,7 @@ export const ImageUpload: React.FC = () => {
                         <div className="flex flex-col w-full gap-3 mt-4 md:flex-row md:w-auto md:gap-3">
                             <button
                                 onClick={() => cameraInputRef.current?.click()}
-                                className="w-full md:w-auto px-6 py-3.5 md:py-2.5 bg-primary text-white rounded-xl font-medium hover:bg-olive-700 transition-all active:scale-[0.97] flex items-center justify-center text-base md:text-sm md:bg-olive-100 md:border md:border-olive-200 md:text-secondary md:hover:bg-olive-200 md:order-2"
+                                className="w-full md:w-auto px-6 py-3.5 md:py-2.5 bg-primary text-white rounded-xl font-medium hover:bg-olive-700 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] flex items-center justify-center text-base md:text-sm md:bg-olive-100 md:border md:border-olive-200 md:text-secondary md:hover:bg-olive-200 md:order-2"
                             >
                                 <Camera className="w-5 h-5 mr-2 md:w-4 md:h-4" />
                                 Take Photo
@@ -141,7 +141,7 @@ export const ImageUpload: React.FC = () => {
 
                             <button
                                 onClick={() => fileInputRef.current?.click()}
-                                className="w-full md:w-auto px-6 py-3.5 md:py-2.5 bg-olive-100 border border-olive-200 text-secondary rounded-xl font-medium hover:bg-olive-200 transition-all active:scale-[0.97] flex items-center justify-center text-base md:text-sm md:bg-primary md:text-white md:border-0 md:hover:bg-olive-700 md:order-1"
+                                className="w-full md:w-auto px-6 py-3.5 md:py-2.5 bg-olive-100 border border-olive-200 text-secondary rounded-xl font-medium hover:bg-olive-200 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] flex items-center justify-center text-base md:text-sm md:bg-primary md:text-white md:border-0 md:hover:bg-olive-700 md:order-1"
                             >
                                 <Upload className="w-5 h-5 mr-2 md:w-4 md:h-4" />
                                 Select Photo
@@ -212,7 +212,7 @@ export const ImageUpload: React.FC = () => {
                                                     key={c.name}
                                                     type="button"
                                                     onClick={() => setAnalyzedItem({ ...analyzedItem, color: c.name, colorHex: c.hex, colorSource: 'user' })}
-                                                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-all active:scale-95 ${
+                                                    className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-95 ${
                                                         selected
                                                             ? 'border-secondary bg-olive-50 text-primary'
                                                             : 'border-olive-200 bg-white text-secondary hover:bg-olive-50'
@@ -236,7 +236,7 @@ export const ImageUpload: React.FC = () => {
                                                 key={mood.id}
                                                 type="button"
                                                 onClick={() => toggleMood(mood.id)}
-                                                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all active:scale-[0.97] ${
+                                                className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] ${
                                                     selectedMoods.includes(mood.id)
                                                         ? 'bg-secondary text-white'
                                                         : 'bg-olive-100 text-secondary hover:bg-olive-200'
@@ -251,7 +251,7 @@ export const ImageUpload: React.FC = () => {
                                 <div className="pt-4">
                                     <button
                                         onClick={handleSave}
-                                        className="w-full py-4 md:py-3 bg-primary text-white rounded-xl font-semibold hover:bg-olive-700 transition-all active:scale-[0.97] shadow-lg text-base"
+                                        className="w-full py-4 md:py-3 bg-primary text-white rounded-xl font-semibold hover:bg-olive-700 transition-[color,background-color,border-color,box-shadow,transform,opacity] active:scale-[0.97] shadow-lg text-base"
                                     >
                                         Add to Wardrobe
                                     </button>

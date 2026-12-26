@@ -5,6 +5,7 @@ import { useWardrobe } from '../../context/WardrobeContext';
 import { LogOut, User, Settings, X, Lock, Camera, Info, Cloud, Activity, Heart } from 'lucide-react';
 import { MOODS, resolveMoodId } from '../../data/moods';
 import { SUPPORTED_CITIES } from '../../services/weatherService';
+import DeleteAccount from './DeleteAccount';
 
 interface UserMenuProps {
     /** 'nav': the "You" slot in the bottom bar, opening upward. 'avatar': a round avatar button. */
@@ -80,7 +81,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                         onClick={() => setIsOpen(!isOpen)}
                         aria-expanded={isOpen}
                         aria-label="You: profile and settings"
-                        className={`flex flex-col items-center justify-center gap-1 w-full py-2 text-[11px] transition-colors ${isOpen ? 'font-extrabold text-ink' : 'font-semibold text-ink/45 hover:text-ink'}`}
+                        className={`flex flex-col items-center justify-center gap-1 w-full py-2 text-[11px] transition-colors ${isOpen ? 'font-extrabold text-ink' : 'font-semibold text-ink/65 hover:text-ink'}`}
                     >
                         {user.photoURL ? (
                             <img src={user.photoURL} alt="" className="w-6 h-6 rounded-full object-cover" referrerPolicy="no-referrer" />
@@ -92,7 +93,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                 ) : (
                 <button
                     onClick={() => setIsOpen(!isOpen)}
-                    className="flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200 hover:ring-2 hover:ring-lime focus:outline-none focus:ring-2 focus:ring-lime"
+                    className="flex items-center justify-center w-10 h-10 rounded-full transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-200 hover:ring-2 hover:ring-lime focus:outline-none focus:ring-2 focus:ring-lime"
                 >
                     {user.photoURL ? (
                         <img
@@ -188,7 +189,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                             </div>
                             <button
                                 onClick={() => setShowProfileModal(false)}
-                                className="p-2 text-ink/50 hover:text-ink hover:bg-ink/5 rounded-full transition-colors"
+                                aria-label="Close" className="w-10 h-10 flex items-center justify-center text-ink/50 hover:text-ink hover:bg-ink/5 rounded-full transition-colors"
                             >
                                 <X className="w-5 h-5" />
                             </button>
@@ -216,7 +217,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                                                 <User className="w-7 h-7 text-ink" />
                                             </div>
                                         )}
-                                        <button className="absolute -bottom-1 -right-1 w-6 h-6 bg-ink text-white rounded-full flex items-center justify-center shadow-md hover:bg-ink/90 transition-colors">
+                                        <button aria-label="Change photo" className="after:absolute after:-inset-2 absolute -bottom-1 -right-1 w-6 h-6 bg-ink text-white rounded-full flex items-center justify-center shadow-md hover:bg-ink/90 transition-colors">
                                             <Camera className="w-3 h-3" />
                                         </button>
                                     </div>
@@ -228,17 +229,17 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
 
                                 {/* Display Name */}
                                 <div className="mb-3">
-                                    <label className="block text-sm font-semibold text-ink mb-1">Name</label>
-                                    <input
+                                    <label htmlFor="profile-name" className="block text-sm font-semibold text-ink mb-1">Name</label>
+                                    <input id="profile-name"
                                         type="text"
                                         defaultValue={user.displayName || ''}
                                         placeholder="Your name"
-                                        className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime transition-all"
+                                        className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime transition-[border-color,box-shadow]"
                                     />
                                 </div>
 
                                 {/* Change Password */}
-                                <button className="flex items-center gap-2 text-sm text-ink font-semibold hover:text-ink transition-colors">
+                                <button className="h-10 flex items-center gap-2 text-sm text-ink font-semibold hover:text-ink transition-colors">
                                     <Lock className="w-3.5 h-3.5" />
                                     Change password
                                 </button>
@@ -252,11 +253,11 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                                 <h4 className="text-xs font-bold text-ink/50 uppercase tracking-wider mb-4">Settings</h4>
                                 <div className="space-y-4">
                                     <div>
-                                        <label className="block text-sm font-semibold text-ink mb-1">Gender</label>
-                                        <select
+                                        <label htmlFor="profile-gender" className="block text-sm font-semibold text-ink mb-1">Gender</label>
+                                        <select id="profile-gender"
                                             value={gender}
                                             onChange={(e) => setGender(e.target.value)}
-                                            className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime appearance-none transition-all"
+                                            className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime appearance-none transition-[border-color,box-shadow]"
                                         >
                                             <option value="">Not specified</option>
                                             <option value="female">Female</option>
@@ -265,37 +266,37 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-ink mb-1">Height</label>
+                                        <label htmlFor="profile-height" className="block text-sm font-semibold text-ink mb-1">Height</label>
                                         <div className="relative">
-                                            <input
+                                            <input id="profile-height"
                                                 type="number"
                                                 value={height}
                                                 onChange={(e) => setHeight(e.target.value)}
                                                 placeholder="e.g. 165"
-                                                className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime transition-all"
+                                                className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime transition-[border-color,box-shadow]"
                                             />
                                             <span className="absolute right-4 top-1/2 -translate-y-1/2 text-ink/50 font-medium text-sm">cm</span>
                                         </div>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-ink mb-1">Weight</label>
+                                        <label htmlFor="profile-weight" className="block text-sm font-semibold text-ink mb-1">Weight</label>
                                         <div className="relative">
-                                            <input
+                                            <input id="profile-weight"
                                                 type="number"
                                                 value={weight}
                                                 onChange={(e) => setWeight(e.target.value)}
                                                 placeholder="e.g. 55"
-                                                className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime transition-all"
+                                                className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime transition-[border-color,box-shadow]"
                                             />
                                             <span className="absolute right-4 top-1/2 -translate-y-1/2 text-ink/50 font-medium text-sm">kg</span>
                                         </div>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-ink mb-1">Favorite mood</label>
-                                        <select
+                                        <label htmlFor="profile-mood" className="block text-sm font-semibold text-ink mb-1">Favorite mood</label>
+                                        <select id="profile-mood"
                                             value={preferredVibe}
                                             onChange={(e) => setPreferredVibe(e.target.value)}
-                                            className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime appearance-none transition-all"
+                                            className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime appearance-none transition-[border-color,box-shadow]"
                                         >
                                             <option value="">Not specified</option>
                                             {MOODS.map(m => (
@@ -304,11 +305,11 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-sm font-semibold text-ink mb-1">Weather city</label>
-                                        <select
+                                        <label htmlFor="profile-city" className="block text-sm font-semibold text-ink mb-1">Weather city</label>
+                                        <select id="profile-city"
                                             value={city}
                                             onChange={(e) => setCity(e.target.value)}
-                                            className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime appearance-none transition-all"
+                                            className="w-full px-4 py-3 bg-paper border border-ink/15 rounded-xl text-ink font-medium focus:outline-none focus:ring-2 focus:ring-lime appearance-none transition-[border-color,box-shadow]"
                                         >
                                             <option value="">Use my location</option>
                                             {SUPPORTED_CITIES.map(c => (
@@ -319,6 +320,9 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                                     </div>
                                 </div>
                             </section>
+
+                            <div className="h-px bg-ink/5" />
+                            <DeleteAccount />
 
                         </div>
 
@@ -347,7 +351,7 @@ const UserMenu: React.FC<UserMenuProps> = ({ variant = 'avatar' }) => {
                             </div>
                             <button
                                 onClick={() => setShowCurateModal(false)}
-                                className="p-2 text-paper/60 hover:text-paper hover:bg-paper/10 rounded-full transition-colors"
+                                aria-label="Close" className="w-10 h-10 flex items-center justify-center text-paper/60 hover:text-paper hover:bg-paper/10 rounded-full transition-colors"
                             >
                                 <X className="w-5 h-5" />
                             </button>
