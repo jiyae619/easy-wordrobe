@@ -107,6 +107,9 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
     const streamRef = useRef<MediaStream | null>(null);
     const [showInfo, setShowInfo] = useState(false);
     const [cameraError, setCameraError] = useState<string | null>(null);
+    /** The flash is the camera's torch; only some phones and browsers let a web page switch it. */
+    const [torchSupported, setTorchSupported] = useState(false);
+    const [torchOn, setTorchOn] = useState(false);
     /** The AI couldn't read the photo: the user names the piece or retakes it. */
     const [unreadable, setUnreadable] = useState(false);
     const safeAreaTop = 'env(safe-area-inset-top, 0px)';
@@ -466,7 +469,30 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
             s.getTracks().forEach(track => track.stop());
             streamRef.current = null;
         }
+        // Stopping the camera also turns the light off.
+        setTorchSupported(false);
+        setTorchOn(false);
     }, []);
+
+    // Read once the video is playing: some phones don't report the torch before then.
+    const detectTorch = () => {
+        const track = streamRef.current?.getVideoTracks()[0];
+        const capabilities = track?.getCapabilities?.() as { torch?: boolean } | undefined;
+        setTorchSupported(Boolean(capabilities?.torch));
+    };
+
+    const toggleTorch = async () => {
+        const track = streamRef.current?.getVideoTracks()[0];
+        if (!track) return;
+        try {
+            await track.applyConstraints({ advanced: [{ torch: !torchOn } as MediaTrackConstraintSet] });
+            setTorchOn(!torchOn);
+        } catch (err) {
+            console.warn('Could not switch the flash:', err);
+            setTorchSupported(false);
+            setTorchOn(false);
+        }
+    };
 
     if (!isOpen) return null;
 
@@ -808,6 +834,7 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                     <>
                         <video
                             ref={videoRef}
+                            onPlaying={detectTorch}
                             autoPlay
                             playsInline
                             muted
@@ -1304,9 +1331,14 @@ export const CameraScannerOverlay: React.FC<CameraScannerOverlayProps> = ({ isOp
                             <span className="text-white/80 text-[11px] mt-3 font-bold tracking-[0.25em] uppercase drop-shadow-md">Capture</span>
                         </div>
 
-                        {/* Flash toggle */}
-                        <button aria-label="Flash" className="w-14 h-14 rounded-2xl bg-black/40 backdrop-blur-md border border-white/30 text-white/80 flex items-center justify-center hover:border-white/60 hover:bg-white/10 transition-[color,background-color,border-color,box-shadow,transform,opacity]">
-                            <Zap className="w-6 h-6" />
+                        {/* Flash toggle: hidden (space kept, so Capture stays centred) where the camera has no torch */}
+                        <button
+                            onClick={toggleTorch}
+                            aria-label="Flash"
+                            aria-pressed={torchOn}
+                            className={`w-14 h-14 rounded-2xl backdrop-blur-md border flex items-center justify-center active:scale-[0.97] motion-reduce:active:scale-100 transition-[color,background-color,border-color,transform] ${torchSupported ? '' : 'invisible'} ${torchOn ? 'bg-white text-black border-white' : 'bg-black/40 text-white/80 border-white/30'}`}
+                        >
+                            <Zap className={`w-6 h-6 ${torchOn ? 'fill-current' : ''}`} />
                         </button>
                     </div>
                 </div>
