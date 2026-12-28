@@ -6,6 +6,8 @@ Stylemax uses **three specialized AI agents**, all powered by **Google Gemini 3.
 
 ***
 
+The proxy limits how often and how much can be sent (per minute, per day, one image per request) and accepts only allow-listed models; see [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ## Agent Dependency Graph
 
 ```text

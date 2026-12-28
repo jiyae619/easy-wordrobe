@@ -50,7 +50,9 @@ See [AGENTS.md](AGENTS.md) for a detailed breakdown of each agent's inputs, outp
 - **Live weather** — The nearest weather station's current reading for your location (US, via the National Weather Service). With location off it says so; it never shows another city.
 - **Closet** — Every piece on rails by type; mark pieces "Wear more" and the stylist works them in.
 - **Style Log** — Log what you wore (including forgotten days, from photos), see streaks, go-tos and forgotten pieces, plus AI nudges like "your mint cardigan hasn't been worn in 3 weeks."
+- **Forgiving saves** — A logged wear can be undone, and the closet still opens with no signal.
 - **Firebase Auth** — Email/password and Google sign-in. All data is user-scoped and isolated.
+- **Delete account** — Removes your photos, closet and sign-in from the account menu.
 
 ---
 
@@ -169,13 +171,15 @@ Vite bakes `VITE_*` values in at build time, so put the production values in `.e
 firebase use --add                  # once: pick the project in VITE_FIREBASE_PROJECT_ID
 firebase deploy --only hosting      # → https://<project-id>.web.app
 firebase deploy --only functions    # AI proxy, see functions/README.md
+firebase deploy --only firestore:rules,storage   # access rules
 ```
 
 #### Automatic deploys from the `production` branch
 
 `.github/workflows/deploy-production.yml` deploys on every push to `production`: Hosting always, and the
 `aiProxy` function only when `functions/` changed (or when run manually from the Actions tab with
-"Also deploy the aiProxy function").
+"Also deploy the aiProxy function"). Tests run first and a failure stops the deploy. Access rules are not
+deployed by this workflow; publish them with the command above.
 
 One-time setup:
 

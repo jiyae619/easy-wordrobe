@@ -125,7 +125,7 @@ App.tsx (Layout wrapper with navigation)
     ├── Closet
     ├── Scan (+) → opens CameraScannerOverlay
     ├── Style Log
-    └── You (account menu: profile, settings, sign out)
+    └── You (account menu: profile, settings, sign out, delete account)
 ```
 
 ---
@@ -204,18 +204,29 @@ with Gemini thinking at `minimal` (`VITE_GEMINI_THINKING_LEVEL` overrides it) to
 
 The browser NEVER holds a model key. It POSTs to the `aiProxy` Cloud Function
 (`VITE_AI_PROXY_URL`) with the signed-in user's Firebase ID token; the function verifies the
-token, rate-limits per user, and forwards to Gemini with the server-side key.
+token, checks the usage limits, rebuilds the request from the fields the app uses, and forwards it to
+Gemini with the server-side key.
 
 ```
 Browser                             aiProxy (Cloud Function)         Gemini
 POST {VITE_AI_PROXY_URL}            verifyIdToken(token) → uid
-  Authorization: Bearer <idToken>   rate-limit(uid) [Firestore]
+  Authorization: Bearer <idToken>   usage limits [Firestore]
   { target: "gemini",          ──▶  forward with SERVER key      ──▶ POST .../{model}:generateContent
     model, payload: {                ◀───── raw upstream JSON ───────◀   (key in Secret Manager)
       contents, generationConfig } } ◀──  (passed straight through)
 ```
 
 Auth is a Firebase **ID token**, never an API key. Response parsing stays entirely on the client. See `functions/README.md`.
+
+**Spend and abuse limits** (`functions/src/limits.ts`):
+
+- Only allow-listed models (`GEMINI_ALLOWED_MODELS`, default `gemini-3.5-flash-lite`). Add a model there before changing `VITE_GEMINI_MODEL`.
+- Per request: 20 MB, 200,000 characters of text, one image, 2,048 output tokens. Tools, file links and other extra fields are never forwarded.
+- Calls: a per-minute limit per user (`RATE_LIMIT_PER_MIN`, default 30), 300 per user per day and 3,000 per day across everyone (UTC days).
+- If the counters cannot be read, the request is refused (503) rather than let through.
+
+**Access rules:** `firestore.rules` lets a user read and write only `users/{their uid}`. `storage.rules` does the same for
+`wardrobe/{their uid}`, and accepts only JPEG, PNG or WebP uploads under 10 MB.
 
 ---
 
@@ -323,6 +334,8 @@ User taps Camera button in Navigation
 │  CameraScannerOverlay opens              │
 │  • Camera permission requested           │
 │  • Live preview displayed                │
+│  • Flash button switches the torch       │
+│    (hidden if the camera has none)       │
 └──────────────────────────────────────────┘
       │
       │ User captures photo OR uploads file
@@ -455,6 +468,7 @@ User opens Today (/)
 │  logOutfitWear(itemIds, mood, weather)   │
 │  • WearRecord → /users/{uid}/outfits     │
 │  • wearFrequency + lastWorn per item     │
+│  • Saves at once; returns an Undo        │
 │  Skips → suggestionEvents (never-worn,   │
 │  often-skipped pieces are shown less)    │
 └──────────────────────────────────────────┘
@@ -702,7 +716,9 @@ addCatalogItems → one Firestore batch; images stay as /catalog-images/*.webp
       /{YYYY-MM-DD}             → { <agent>Total, <agent>Fallback, parseErrors } (atomic increments)
 
   /aiRateLimits                 (Top-level; written only by the aiProxy function via Admin SDK)
-    /{uid}                      → { windowStart, count }
+    /{uid}                      → { windowStart, count, day, dayCount }
+  /aiUsage                      (Top-level; written only by aiProxy)
+    /{YYYY-MM-DD}               → { count }  (all users, for the global daily limit)
 
 Notes:
   • Wear history is loaded date-bounded (last 90 days) — getRecentOutfits(uid, days) — not the full history.
@@ -719,13 +735,14 @@ Indexes:
 ### Error Handling & Fallbacks
 
 - **Firebase Auth errors** → Translate to user-friendly messages in AuthContext
-- **Firestore failures** → Retry with exponential backoff (built-in SDK)
+- **Firestore failures** → Retry with exponential backoff (built-in SDK); writes are queued locally and the UI waits at most 3s for a refusal (`utils/queuedWrite.ts`)
+- **A page crashes** → `ErrorBoundary` shows a fallback instead of a blank screen
 - **Cloud Storage quota** → Compress images before upload, show error if quota exceeded
 - **Model API timeout** → 30s timeout, one retry (Stylist: 15s, no retry after a timeout); then code-built fallbacks (see AGENTS.md)
 - **NWS API failure** → Keep a real reading under 2h old; otherwise show no weather and retry after 2 min. No made-up numbers.
 - **Geolocation denied** → The city from Settings, then the last real position (≤3 days), then "Location off · set your city"
 - **Today's looks** → Cached in localStorage for the day, so a reload or brief outage still shows them
-- **No internet** → Show cached data from context (no auto-refresh)
+- **No internet** → The closet is read from Firestore's on-device cache and changes sync later; a service worker keeps the app shell and clothing photos (up to 200). AI looks and fresh weather still need a connection.
 
 ---
 
@@ -762,6 +779,15 @@ Indexes:
 | **CameraScannerOverlay** | Local state | Gemini (via IntakeAgent) | Image capture & AI analysis (several pieces per photo) |
 | **BulkUploadOverlay** | Local state | Gemini (via IntakeAgent) | Several gallery photos at once |
 | **StarterPickerOverlay** | WardrobeContext | None | No-photo closet from catalog basics |
+
+---
+
+## Account Deletion
+
+`services/accountDeletion.ts`: the user confirms their password (or Google popup), then photos, closet documents, the
+sign-in account and the on-device cache are deleted, in that order. The account is removed only after its data, so a
+failed run can be repeated. A new subcollection under `users/{uid}` must be added to `USER_COLLECTIONS` there.
+The usage counter in `aiRateLimits/{uid}` is server-only and stays.
 
 ---
 

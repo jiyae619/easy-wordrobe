@@ -57,9 +57,10 @@ The deploy prints the function URL, e.g.
 ## Guardrails
 
 - **Auth:** every call requires a valid Firebase ID token (`verifyIdToken`). No token → 401.
-- **Rate limit:** `RATE_LIMIT_PER_MIN` calls per user per minute (Firestore-backed, durable across
-  instances) → 429 when exceeded. Fails open on a rare Firestore outage (logged), since only
-  signed-in users reach this path.
+- **Limits** (`src/limits.ts`): `RATE_LIMIT_PER_MIN` calls per user per minute, 300 per user per day and
+  3,000 per day across everyone (UTC) → 429. If the Firestore counters fail, the call is refused (503).
+- **Allowed models and size:** only `GEMINI_ALLOWED_MODELS`; one image, 20 MB and 2,048 output tokens at
+  most per request.
 - **Budget alarm (recommended):** set a Google Cloud billing budget + alert so a runaway client
   can never surprise you. `maxInstances` is capped at 10 as a second backstop.
 
